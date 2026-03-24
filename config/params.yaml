@@ -1,0 +1,84 @@
+# 数据层
+data:
+  cache_dir: ".cache"
+  daily_bar_fq: "post"
+  minute_bar_fq: "post"
+
+# 标的池
+universe:
+  index_symbols:
+    - "000300.XSHG"
+    - "000905.XSHG"
+  min_daily_turnover: 100000000
+
+# 市场环境（M2计划使用）
+market_regime:
+  benchmark: "000300.XSHG"
+  trend_ma_period: 120
+  momentum_period: 10
+  volatility_period: 20
+  trend_neutral_band: 0.03
+  momentum_bear_threshold: -0.07
+  momentum_normal_threshold: -0.03
+  volatility_low: 0.15
+  volatility_high: 0.25
+  recovery_reduced_days: 3
+  recovery_normal_days: 5
+
+# 风控（M4计划使用）
+risk:
+  single_trade_risk_pct: 0.01
+  stop_loss_pct: 0.03
+  take_profit_activation: 0.01
+  trailing_stop_pct: 0.005
+  trailing_stop_ma_period: 5
+  trailing_stop_volume_period: 10
+  max_positions: 5
+  max_portfolio_exposure: 0.70
+  max_single_position: 0.20
+  max_holding_days: 3
+  weekly_drawdown_limit: 0.05
+  monthly_drawdown_limit: 0.10
+  consecutive_loss_reduce: 3
+  consecutive_loss_pause: 5
+  consecutive_loss_alert: 8
+
+# 信号参数（M3计划使用）
+signal_a:
+  min_drop_pct: -0.03
+  max_drop_pct: -0.08
+  volume_ratio_threshold: 0.80
+  close_position_threshold: 0.30
+  recent_trend_min: -0.10
+  score_weights: [0.5, 0.3, 0.2]
+
+signal_b:
+  ma_period: 20
+  trend_confirm_period: 60
+  volume_ratio_threshold: 1.20
+  min_gap_days: 10
+  score_weights: [0.4, 0.3, 0.3]
+
+signal_c:
+  momentum_period: 20
+  momentum_top_pct: 0.20
+  pullback_min: -0.02
+  pullback_max: -0.06
+  max_drawdown: 0.15
+  score_weights: [0.4, 0.35, 0.25]
+
+# 盘面过滤
+intraday_filter:
+  morning_volume_lookback: 5
+  vwap_band: 0.005
+  min_rebound_pct: 0.003
+  afternoon_cutoff: "14:00"
+  entry_start: "14:45"
+  entry_end: "14:55"
+
+# 追踪止盈
+exit:
+  trailing_activation: 0.01
+  trailing_stop_pct: 0.005
+  ma5_period: 5
+  volume_lookback: 10
