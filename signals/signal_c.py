@@ -108,7 +108,7 @@ class SignalC:
                 continue
 
             # 评分
-            momentum_score = min(returns_20d[code] / 0.20, 1.0)
+            momentum_score = max(0.0, min(returns_20d[code] / 0.20, 1.0))
             pullback_quality = max(0.0, 1 - abs(pullback + 0.035) / 0.015)
             up_vol_mean = float(up_vol.mean())
             volume_score = max(0.0, 1 - vol_pullback / up_vol_mean)
