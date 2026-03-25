@@ -74,6 +74,8 @@ def compute(
 
 **`daily_bars` 格式（与 M1 DataPipeline 输出一致）：**
 
+每行代表**一只股票在某一天**的数据（long format）：`index` 为日期（`pd.Timestamp`），`code` 列为股票代码，其余列为当日行情。多只股票 × 多日数据堆叠在同一 DataFrame 中，不做 pivot/wide 转换。
+
 ```
 index: pd.Timestamp（日线日期）
 columns:
@@ -124,7 +126,7 @@ class CommonFilter:
 | 1 | 市场环境非 PAUSED | `market_regime in ("NORMAL", "REDUCED")`，否则返回 `[]` |
 | 2 | 当日未停牌 | `is_paused == False` |
 | 3 | 非 ST / *ST | `is_st == False` |
-| 4 | 当日任意时段未触及涨停 | `high < high_limit`（比 DataPipeline 的 is_limit_up 更严格） |
+| 4 | 当日任意时段未触及涨停（含触及后打开） | `high < high_limit`。`is_limit_up`（M1）仅标记 `close == high_limit`（收盘仍在涨停），无法覆盖"盘中触及后回落"；而 `high >= high_limit` 覆盖全部盘中触板情形，因此用 `high < high_limit` 排除。 |
 | 5 | 近20日均成交额 ≥ 1亿 | 对 query_date 前20个交易日（含当日）的 money 列按 code 取均值 |
 | 6 | ~~距财报日 < 7天~~ | **TODO** |
 | 7 | ~~节假日前最后一日~~ | **TODO** |
@@ -160,7 +162,7 @@ score = 跌幅得分 × 0.5 + 缩量得分 × 0.3 + 趋势得分 × 0.2
 
 ### 触发条件（需近60日窗口）
 
-1. 近60日收盘价均在 MA20 上方（每日 close > 当日 MA20）
+1. 近60日收盘价均在 MA20 上方（每日 close > 当日 MA20）。MA20 需要前20日数据，因此窗口前20日无法计算 MA20，这些日期的数据直接跳过（视为条件不满足）。实际要求 `daily_bars` 包含至少 80 个交易日（60日趋势窗口 + 20日 MA 预热）。
 2. 当日最低价 ≤ MA20（`low <= ma20_today`）
 3. 当日收盘价 > MA20（`close > ma20_today`）
 4. 当日成交量 < 近10日均量 × 1.2（`volume < mean_vol_10 * 1.2`）
