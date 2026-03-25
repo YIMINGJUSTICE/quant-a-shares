@@ -209,3 +209,31 @@ def test_hysteresis_single_element(filter):
     raw = pd.Series(["REDUCED"], index=idx)
     result = filter.apply_hysteresis(raw)
     assert result.iloc[0] == "REDUCED"
+
+
+def test_compute_returns_valid_series(filter, benchmark_bars):
+    """compute 应返回含合法状态值的 Series，index 是输入的子集。"""
+    result = filter.compute(benchmark_bars)
+    assert isinstance(result, pd.Series)
+    assert result.isin(["NORMAL", "REDUCED", "PAUSED"]).all()
+    assert result.index.isin(benchmark_bars.index).all()
+
+
+def test_compute_raises_on_missing_close_column(filter):
+    """输入 DataFrame 缺少 close 列时，应抛出 ValueError。"""
+    bad_df = pd.DataFrame(
+        {"open": [100.0, 101.0]},
+        index=pd.date_range("2024-01-02", periods=2, freq="B"),
+    )
+    with pytest.raises(ValueError, match="close"):
+        filter.compute(bad_df)
+
+
+def test_compute_raises_on_insufficient_data(filter):
+    """数据不足120天时，应抛出 ValueError。"""
+    short_bars = pd.DataFrame(
+        {"close": [100.0] * 50},
+        index=pd.date_range("2024-01-02", periods=50, freq="B"),
+    )
+    with pytest.raises(ValueError, match="数据不足"):
+        filter.compute(short_bars)

@@ -176,3 +176,32 @@ class MarketRegimeFilter:
             result.append(current)
 
         return pd.Series(result, index=raw_regime.index)
+
+    def compute(
+        self,
+        benchmark_bars: pd.DataFrame,
+        recovery_reduced_days: int = 3,
+        recovery_normal_days: int = 5,
+    ) -> pd.Series:
+        """
+        主接口：输入沪深300日线，输出每日市场环境状态。
+
+        Args:
+            benchmark_bars: 含 close 列的日线 DataFrame，index 为 pd.Timestamp
+            recovery_reduced_days: 恢复到 REDUCED 所需连续天数
+            recovery_normal_days: 恢复到 NORMAL 所需连续天数
+
+        Returns:
+            pd.Series，index=日期，values="NORMAL"/"REDUCED"/"PAUSED"
+            仅返回有效日期（前 MA120_PERIOD 行因数据不足被丢弃）
+        """
+        if "close" not in benchmark_bars.columns:
+            raise ValueError("benchmark_bars 缺少 close 列")
+        if len(benchmark_bars) < MA120_PERIOD:
+            raise ValueError(
+                f"数据不足：需要至少 {MA120_PERIOD} 行，当前 {len(benchmark_bars)} 行"
+            )
+
+        scores = self.compute_scores(benchmark_bars).dropna()
+        raw_regime = self.scores_to_raw_regime(scores)
+        return self.apply_hysteresis(raw_regime, recovery_reduced_days, recovery_normal_days)
