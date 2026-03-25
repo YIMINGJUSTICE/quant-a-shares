@@ -76,3 +76,19 @@ class MarketRegimeFilter:
             result["volatility_score"]
         )
         return result
+
+    def scores_to_raw_regime(self, scores: pd.DataFrame) -> pd.Series:
+        """
+        将评分 DataFrame 映射为原始状态序列（无迟滞规则）。
+
+        Args:
+            scores: compute_scores() 的输出（已 dropna）
+
+        Returns:
+            pd.Series，值为 "NORMAL" / "REDUCED" / "PAUSED"
+        """
+        total = scores["total_score"]
+        regime = pd.Series("REDUCED", index=total.index, dtype=str)
+        regime[total >= 1] = "NORMAL"
+        regime[total <= -1] = "PAUSED"
+        return regime

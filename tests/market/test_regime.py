@@ -101,3 +101,39 @@ def test_volatility_score_high(filter):
     bars = pd.DataFrame({"close": prices}, index=dates)
     result = filter.compute_scores(bars).dropna()
     assert result.iloc[-1]["volatility_score"] == -1
+
+
+def test_raw_regime_mapping(filter):
+    """验证三档映射规则：总分+3→NORMAL, 0→REDUCED, -3→PAUSED。"""
+    idx = pd.date_range("2024-01-02", periods=3, freq="B")
+    scores = pd.DataFrame({
+        "trend_score": pd.array([1, 0, -1], dtype="Int64"),
+        "momentum_score": pd.array([1, 0, -1], dtype="Int64"),
+        "volatility_score": pd.array([1, 0, -1], dtype="Int64"),
+        "total_score": pd.array([3, 0, -3], dtype="Int64"),
+    }, index=idx)
+    raw = filter.scores_to_raw_regime(scores)
+    assert raw.iloc[0] == "NORMAL"
+    assert raw.iloc[1] == "REDUCED"
+    assert raw.iloc[2] == "PAUSED"
+
+
+def test_raw_regime_boundary(filter):
+    """边界值测试：total_score=+1→NORMAL，-1→PAUSED。"""
+    idx = pd.date_range("2024-01-02", periods=2, freq="B")
+    scores = pd.DataFrame({
+        "trend_score": pd.array([1, -1], dtype="Int64"),
+        "momentum_score": pd.array([0, 0], dtype="Int64"),
+        "volatility_score": pd.array([0, 0], dtype="Int64"),
+        "total_score": pd.array([1, -1], dtype="Int64"),
+    }, index=idx)
+    raw = filter.scores_to_raw_regime(scores)
+    assert raw.iloc[0] == "NORMAL"
+    assert raw.iloc[1] == "PAUSED"
+
+
+def test_raw_regime_all_values_valid(filter, benchmark_bars):
+    """compute_scores + scores_to_raw_regime 管道：输出值必须合法。"""
+    scores = filter.compute_scores(benchmark_bars).dropna()
+    raw = filter.scores_to_raw_regime(scores)
+    assert raw.isin(["NORMAL", "REDUCED", "PAUSED"]).all()
