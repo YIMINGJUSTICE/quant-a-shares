@@ -30,6 +30,8 @@ class JQFetcher:
         self._authenticated = False
 
     def _ensure_auth(self):
+        if jqdatasdk is None:
+            raise ImportError("jqdatasdk 未安装，请执行: pip install jqdatasdk")
         if not self._authenticated:
             jqdatasdk.auth(self._username, self._password)
             self._authenticated = True
@@ -65,6 +67,9 @@ class JQFetcher:
         cached = self._read_cache(cache_file)
         if cached is not None:
             return cached
+
+        if not codes:
+            return pd.DataFrame()
 
         self._ensure_auth()
         frames = []
@@ -106,6 +111,9 @@ class JQFetcher:
         cached = self._read_cache(cache_file)
         if cached is not None:
             return cached
+
+        if not codes:
+            return pd.DataFrame()
 
         self._ensure_auth()
         frames = []

@@ -50,6 +50,30 @@ def test_get_daily_bars_uses_cache_on_second_call(fetcher, sample_daily_bars, tm
         assert mock_jq.get_price.call_count == call_count_after_first
 
 
+def test_get_daily_bars_empty_codes_returns_empty_df(fetcher):
+    """空codes列表应返回空DataFrame，不调用API。"""
+    with patch("data.fetcher.jqdatasdk") as mock_jq:
+        result = fetcher.get_daily_bars([], "2024-01-02", "2024-01-05")
+
+    assert isinstance(result, pd.DataFrame)
+    assert len(result) == 0
+    # 不应调用auth和get_price
+    mock_jq.auth.assert_not_called()
+    mock_jq.get_price.assert_not_called()
+
+
+def test_get_minute_bars_empty_codes_returns_empty_df(fetcher):
+    """空codes列表应返回空DataFrame，不调用API。"""
+    with patch("data.fetcher.jqdatasdk") as mock_jq:
+        result = fetcher.get_minute_bars([], "2024-01-02", "2024-01-05", frequency="1m")
+
+    assert isinstance(result, pd.DataFrame)
+    assert len(result) == 0
+    # 不应调用auth和get_price
+    mock_jq.auth.assert_not_called()
+    mock_jq.get_price.assert_not_called()
+
+
 def test_get_trading_days_returns_list_of_dates(fetcher):
     with patch("data.fetcher.jqdatasdk") as mock_jq:
         mock_jq.auth.return_value = None
