@@ -82,19 +82,19 @@ class SignalC:
             if not (PULLBACK_MIN <= pullback <= PULLBACK_MAX):
                 continue
 
+            # 条件4：收盘价 > MA60（先检查，确保后续均量窗口有足够数据）
+            if len(hist) < MA60_PERIOD + 1:
+                continue
+            ma60 = float(hist["close"].rolling(MA60_PERIOD).mean().iloc[-1])
+            if pd.isna(ma60) or close <= ma60:
+                continue
+
             # 条件3：回调日均量 < 上涨日均量
             vol_pullback = float(hist["volume"].iloc[-LOOKBACK_3D:].mean())
             hist_20 = hist.iloc[-(LOOKBACK_20D + 1):]
             daily_ret = hist_20["close"].pct_change()
             up_vol = hist_20["volume"][daily_ret > 0]
             if up_vol.empty or vol_pullback >= float(up_vol.mean()):
-                continue
-
-            # 条件4：收盘价 > MA60
-            if len(hist) < MA60_PERIOD + 1:
-                continue
-            ma60 = float(hist["close"].rolling(MA60_PERIOD).mean().iloc[-1])
-            if pd.isna(ma60) or close <= ma60:
                 continue
 
             # 条件5：近20日最大回撤 < 15%
