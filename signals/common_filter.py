@@ -45,9 +45,9 @@ class CommonFilter:
             return []
 
         # 条件2：未停牌
-        today = today[today["is_paused"] == False]
+        today = today[~today["is_paused"]]
         # 条件3：非 ST / *ST
-        today = today[today["is_st"] == False]
+        today = today[~today["is_st"]]
         # 条件4：当日任意时段未触及涨停
         # high >= high_limit 代表盘中触板（含触及后打开），均排除
         today = today[today["high"] < today["high_limit"]]
