@@ -106,6 +106,19 @@ def test_signal_b_no_trigger_last_touch_too_recent(sb):
     assert result == []
 
 
+def test_signal_b_no_trigger_last_touch_exactly_10_days(sb):
+    """距上次触及 MA20 恰好10个交易日 → 不触发（需严格 > 10天）。"""
+    bars = _make_trigger_bars_b()
+    code = "000001.XSHE"
+    code_bars = bars[bars["code"] == code].sort_index()
+    # 10天前触及 MA20（今天是第11天，但 today_pos - last_touch_pos == 10，恰好不满足 > 10）
+    touch_date = code_bars.index[-11]
+    ma20_that_day = float(code_bars["close"].rolling(20).mean().loc[touch_date])
+    bars.loc[touch_date, "low"] = ma20_that_day * 0.999
+    result = sb.compute(_last_date(bars), bars, "NORMAL")
+    assert result == []
+
+
 def test_signal_b_score_in_valid_range(sb):
     bars = _make_trigger_bars_b()
     result = sb.compute(_last_date(bars), bars, "NORMAL")

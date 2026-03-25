@@ -63,9 +63,9 @@ class SignalB:
             window_close = hist["close"].iloc[-(UPTREND_PERIOD + 1):-1]
             window_ma20 = ma20.iloc[-(UPTREND_PERIOD + 1):-1]
             valid_mask = window_ma20.notna()
-            if ~valid_mask.all():
+            if not valid_mask.all():
                 continue
-            if ~(window_close.values > window_ma20.values).all():
+            if not (window_close.values > window_ma20.values).all():
                 continue
 
             # 条件2：今日 low <= MA20
