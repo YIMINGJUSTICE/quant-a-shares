@@ -1,3 +1,4 @@
+import os
 import pytest
 import pandas as pd
 from unittest.mock import patch, MagicMock
@@ -88,9 +89,12 @@ def test_get_trading_days_returns_list_of_dates(fetcher):
 
 
 @pytest.mark.integration
+@pytest.mark.skipif(
+    not (os.environ.get("JQ_USERNAME") and os.environ.get("JQ_PASSWORD")),
+    reason="需要 JQ_USERNAME / JQ_PASSWORD 环境变量，运行：pytest -m integration",
+)
 def test_integration_real_api():
-    """需要真实聚宽账号，默认跳过。运行：pytest -m integration"""
-    import os
+    """需要真实聚宽账号，默认跳过。设置 JQ_USERNAME/JQ_PASSWORD 后运行：pytest -m integration"""
     fetcher = JQFetcher(
         cache_dir=Path(".cache"),
         username=os.environ["JQ_USERNAME"],
