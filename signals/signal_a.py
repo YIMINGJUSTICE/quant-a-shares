@@ -78,6 +78,8 @@ class SignalA:
             # 条件2：成交量 < 近20日均量 × 0.8
             # hist.iloc[-LOOKBACK_VOL-1:-1] 取今日之前的20个交易日
             mean_vol = float(hist["volume"].iloc[-LOOKBACK_VOL - 1:-1].mean())
+            if mean_vol <= 0:
+                continue
             if volume >= mean_vol * VOLUME_SHRINK:
                 continue
 

@@ -123,20 +123,19 @@ def test_signal_a_score_in_valid_range(sa):
 
 
 def test_signal_a_boundary_drop_exactly_3pct(sa):
-    """当日跌幅恰好 = -3%（边界值）→ 按 spec (<=) 实际会触发，验证评分合法。"""
+    """当日跌幅恰好 = -3%（边界值）→ 应触发（条件 <= -3% 包含边界）。"""
     n_days = 85
     returns = np.zeros((n_days, 1))
-    returns[-1, 0] = -0.03  # 恰好 -3%，满足 change <= -DROP_MIN
-    bars = make_daily_bars(n_days, ["000001.XSHE"], base_volume=2e7, daily_returns=returns)
+    returns[-1, 0] = -0.03  # 恰好 -3%
+    bars = make_daily_bars(n_days, ["000001.XSHE"], base_volume=2e6, daily_returns=returns)
     last_date = bars.index[-1]
     last_close = float(bars.loc[last_date, "close"])
-    # 构造满足其他3个条件的数据
+    # 构造条件3满足：position = 0.06 < 0.3
     bars.loc[last_date, "high"] = last_close * 1.03
     bars.loc[last_date, "low"] = last_close * 0.998
-    bars.loc[last_date, "volume"] = 4e5
-    bars.loc[last_date, "money"] = 4e5 * last_close
+    # 缩量 60%
+    bars.loc[last_date, "volume"] = 2e6 * 0.4
+    bars.loc[last_date, "money"] = 2e6 * 0.4 * last_close
     result = sa.compute(_last_date(bars), bars, "NORMAL")
-    # -3% 满足 <= -3% 条件，应触发；如无其他条件阻断则返回结果
-    # 此处仅验证：若触发，score 合法
-    for r in result:
-        assert 0.0 < r.score <= 1.0
+    assert len(result) == 1
+    assert result[0].signal_type == "A"
