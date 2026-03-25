@@ -18,7 +18,7 @@ def make_daily_bars(
     每行是一只股票在某日的数据。index 为 pd.Timestamp（日期），
     code 列为股票代码，其余列为当日行情。
 
-    daily_returns[i] 作用于第 i+1 天的价格（returns[0] → prices[1]）。
+    daily_returns[i] 作用于第 i 天的价格（i≥1），daily_returns[0] 不使用。
 
     默认：
       - high = close * 1.005，low = close * 0.995（小振幅）
@@ -35,7 +35,7 @@ def make_daily_bars(
     prices = np.empty((n_days, n_codes))
     prices[0] = base_price
     for i in range(1, n_days):
-        prices[i] = prices[i - 1] * (1 + daily_returns[i - 1])
+        prices[i] = prices[i - 1] * (1 + daily_returns[i])
 
     # prev_close（用于涨跌停价）
     prev_prices = np.empty_like(prices)
