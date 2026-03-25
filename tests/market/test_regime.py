@@ -137,3 +137,60 @@ def test_raw_regime_all_values_valid(filter, benchmark_bars):
     scores = filter.compute_scores(benchmark_bars).dropna()
     raw = filter.scores_to_raw_regime(scores)
     assert raw.isin(["NORMAL", "REDUCED", "PAUSED"]).all()
+
+
+def test_hysteresis_worsening_is_immediate(filter):
+    """变差立即生效：NORMAL→PAUSED 无需等待。"""
+    idx = pd.date_range("2024-01-02", periods=3, freq="B")
+    raw = pd.Series(["NORMAL", "PAUSED", "NORMAL"], index=idx)
+    result = filter.apply_hysteresis(raw, recovery_reduced_days=3, recovery_normal_days=5)
+    assert result.iloc[0] == "NORMAL"
+    assert result.iloc[1] == "PAUSED"
+
+
+def test_hysteresis_recovery_interrupted_resets_counter(filter):
+    """从 PAUSED 恢复到 REDUCED 中途中断，计数器应重置。"""
+    idx = pd.date_range("2024-01-02", periods=7, freq="B")
+    # 2天REDUCED → 1天PAUSED（中断）→ 3天REDUCED（重新开始）
+    raw = pd.Series(
+        ["PAUSED", "REDUCED", "REDUCED", "PAUSED", "REDUCED", "REDUCED", "REDUCED"],
+        index=idx,
+    )
+    result = filter.apply_hysteresis(raw, recovery_reduced_days=3, recovery_normal_days=5)
+    # 中断前（第3天，累计2天）不应恢复
+    assert result.iloc[2] == "PAUSED"
+    # 第4天重新变差
+    assert result.iloc[3] == "PAUSED"
+    # 重新累计：第5/6/7天连续3天REDUCED，第7天恢复
+    assert result.iloc[6] == "REDUCED"
+
+
+def test_hysteresis_recovery_to_normal_requires_5_days(filter):
+    """从 REDUCED 恢复到 NORMAL 需要连续5天，第5天本身即恢复。"""
+    idx = pd.date_range("2024-01-02", periods=7, freq="B")
+    # idx 0: REDUCED（当前状态），idx 1-6: 连续6天 raw=NORMAL
+    raw = pd.Series(
+        ["REDUCED", "NORMAL", "NORMAL", "NORMAL", "NORMAL", "NORMAL", "NORMAL"],
+        index=idx,
+    )
+    result = filter.apply_hysteresis(raw, recovery_reduced_days=3, recovery_normal_days=5)
+    # 前4天不满足5天
+    assert result.iloc[1] == "REDUCED"
+    assert result.iloc[4] == "REDUCED"
+    # 第5天（连续5天NORMAL）恢复
+    assert result.iloc[5] == "NORMAL"
+    assert result.iloc[6] == "NORMAL"
+
+
+def test_hysteresis_no_skip_paused_to_normal(filter):
+    """PAUSED 不能直接跳到 NORMAL，必须先经过 REDUCED（3天）再到 NORMAL（5天）。"""
+    idx = pd.date_range("2024-01-02", periods=10, freq="B")
+    # 全部10天 raw=NORMAL，但从 PAUSED 出发
+    raw = pd.Series(["PAUSED"] + ["NORMAL"] * 9, index=idx)
+    result = filter.apply_hysteresis(raw, recovery_reduced_days=3, recovery_normal_days=5)
+    # 第1~3天：累计3天≥REDUCED，第3天恢复到 REDUCED
+    assert result.iloc[3] == "REDUCED"
+    # 之后需要再连续5天 NORMAL 才能到 NORMAL
+    # 从 idx=4 开始重新计数（已切换到 REDUCED，目标变为 NORMAL）
+    # idx=4,5,6,7,8 → 5天，第8天恢复 NORMAL
+    assert result.iloc[8] == "NORMAL"

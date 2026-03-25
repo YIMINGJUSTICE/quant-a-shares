@@ -92,3 +92,82 @@ class MarketRegimeFilter:
         regime[total >= 1] = "NORMAL"
         regime[total <= -1] = "PAUSED"
         return regime
+
+    def apply_hysteresis(
+        self,
+        raw_regime: pd.Series,
+        recovery_reduced_days: int = 3,
+        recovery_normal_days: int = 5,
+    ) -> pd.Series:
+        """
+        对原始状态序列应用迟滞规则：变差立即生效，恢复需连续 N 天。
+
+        恢复规则：
+        - PAUSED → REDUCED：连续 recovery_reduced_days 天 raw ≥ REDUCED
+        - REDUCED → NORMAL：连续 recovery_normal_days 天 raw = NORMAL
+        - 禁止跨级（PAUSED 不能直接到 NORMAL）
+        - 恢复目标切换时，连续计数器重置
+
+        Args:
+            raw_regime: scores_to_raw_regime() 的输出
+            recovery_reduced_days: 恢复到 REDUCED 所需连续天数（默认3）
+            recovery_normal_days: 恢复到 NORMAL 所需连续天数（默认5）
+
+        Returns:
+            应用迟滞后的状态序列
+        """
+        result = []
+        current = raw_regime.iloc[0]
+        streak = 0            # 连续满足条件的天数
+        streak_target = None  # 当前正在恢复的目标状态
+
+        result.append(current)
+
+        for i in range(1, len(raw_regime)):
+            raw = raw_regime.iloc[i]
+            raw_rank = STATE_RANK[raw]
+            current_rank = STATE_RANK[current]
+
+            if raw_rank < current_rank:
+                # 变差：立即生效，重置计数器
+                current = raw
+                streak = 0
+                streak_target = None
+
+            elif raw_rank == current_rank:
+                # 持平：维持状态，重置计数器
+                streak = 0
+                streak_target = None
+
+            else:
+                # raw 优于当前状态：尝试恢复，但不跨级
+                # 下一个可恢复的目标是 current + 1 级
+                next_rank = min(current_rank + 1, STATE_RANK["NORMAL"])
+                next_state = RANK_STATE[next_rank]
+
+                if raw_rank >= next_rank:
+                    # raw 满足恢复到下一级的条件
+                    if streak_target == next_state:
+                        streak += 1
+                    else:
+                        # 目标切换（或首次），重置计数器
+                        streak_target = next_state
+                        streak = 1
+
+                    required = (
+                        recovery_normal_days
+                        if next_state == "NORMAL"
+                        else recovery_reduced_days
+                    )
+                    if streak >= required:
+                        current = next_state
+                        streak = 0
+                        streak_target = None
+                else:
+                    # raw 不满足恢复条件（理论上不会发生，因为 raw_rank > current_rank）
+                    streak = 0
+                    streak_target = None
+
+            result.append(current)
+
+        return pd.Series(result, index=raw_regime.index)
