@@ -1,4 +1,6 @@
 import json
+import os
+import tempfile
 from datetime import date
 from pathlib import Path
 from typing import List, Union
@@ -55,6 +57,9 @@ class UniverseManager:
             with open(cache_file) as f:
                 return json.load(f)
 
+        # 缓存未命中，需要调用 API，检查依赖
+        if jqdatasdk is None:
+            raise ImportError("jqdatasdk 未安装，请执行: pip install jqdatasdk")
         self._ensure_auth()
         all_stocks: set = set()
         for symbol in self.index_symbols:
@@ -62,8 +67,15 @@ class UniverseManager:
             all_stocks.update(stocks)
 
         result = sorted(all_stocks)
-        with open(cache_file, "w") as f:
-            json.dump(result, f)
+        # 原子操作写入缓存：先写临时文件，成功后重命名
+        tmp_fd, tmp_path = tempfile.mkstemp(dir=self.cache_dir, suffix=".tmp")
+        try:
+            with os.fdopen(tmp_fd, "w") as f:
+                json.dump(result, f)
+            Path(tmp_path).replace(cache_file)
+        except Exception:
+            Path(tmp_path).unlink(missing_ok=True)
+            raise
         return result
 
     def is_in_universe(self, code: str, query_date: date) -> bool:
