@@ -35,6 +35,8 @@ class VWAPCalculator:
         Returns:
             原DataFrame + vwap_deviation列（正数=高于VWAP，负数=低于VWAP）
         """
+        if "vwap" not in bars_with_vwap.columns:
+            raise ValueError("price_vs_vwap 需要含 vwap 列的 DataFrame，请先调用 compute()")
         df = bars_with_vwap.copy()
         df["vwap_deviation"] = (df["close"] - df["vwap"]) / df["vwap"]
         return df

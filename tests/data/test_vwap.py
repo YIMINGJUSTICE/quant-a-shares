@@ -53,3 +53,9 @@ def test_volume_rhythm_morning_ratio(calculator, sample_minute_bars):
         reference_bars=morning_bars,
     )
     assert 0.9 < ratio < 1.1
+
+
+def test_price_vs_vwap_raises_without_vwap_column(calculator, sample_minute_bars):
+    """未经 compute() 处理的数据应抛出 ValueError。"""
+    with pytest.raises(ValueError, match="vwap 列"):
+        calculator.price_vs_vwap(sample_minute_bars)
