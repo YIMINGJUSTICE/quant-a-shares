@@ -116,6 +116,9 @@ class MarketRegimeFilter:
         Returns:
             应用迟滞后的状态序列
         """
+        if raw_regime.empty:
+            return raw_regime.copy()
+
         result = []
         current = raw_regime.iloc[0]
         streak = 0            # 连续满足条件的天数
@@ -164,9 +167,11 @@ class MarketRegimeFilter:
                         streak = 0
                         streak_target = None
                 else:
-                    # raw 不满足恢复条件（理论上不会发生，因为 raw_rank > current_rank）
-                    streak = 0
-                    streak_target = None
+                    # 理论上不可达：raw_rank > current_rank 时，必然 raw_rank >= next_rank
+                    raise AssertionError(
+                        f"unreachable: raw_rank={raw_rank} < next_rank={next_rank}, "
+                        f"but raw_rank > current_rank={current_rank}"
+                    )
 
             result.append(current)
 

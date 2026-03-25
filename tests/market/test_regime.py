@@ -194,3 +194,18 @@ def test_hysteresis_no_skip_paused_to_normal(filter):
     # 从 idx=4 开始重新计数（已切换到 REDUCED，目标变为 NORMAL）
     # idx=4,5,6,7,8 → 5天，第8天恢复 NORMAL
     assert result.iloc[8] == "NORMAL"
+
+
+def test_hysteresis_empty_series(filter):
+    """空 Series 应返回空 Series，不抛出异常。"""
+    empty = pd.Series([], index=pd.DatetimeIndex([]), dtype=str)
+    result = filter.apply_hysteresis(empty)
+    assert len(result) == 0
+
+
+def test_hysteresis_single_element(filter):
+    """单元素 Series 应直接返回原状态。"""
+    idx = pd.date_range("2024-01-02", periods=1, freq="B")
+    raw = pd.Series(["REDUCED"], index=idx)
+    result = filter.apply_hysteresis(raw)
+    assert result.iloc[0] == "REDUCED"
