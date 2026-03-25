@@ -78,3 +78,26 @@ def test_volatility_score_low(filter):
     bars = pd.DataFrame({"close": prices}, index=dates)
     result = filter.compute_scores(bars).dropna()
     assert result.iloc[-1]["volatility_score"] == 1
+
+
+def test_momentum_score_bear(filter):
+    """近10日跌幅 < -7% 时，momentum_score 应为 -1。"""
+    dates = pd.date_range("2024-01-02", periods=130, freq="B")
+    # 最后10日: 从100跌到90，约-10%
+    prices = [100.0] * 120 + [100.0, 99.0, 98.0, 97.0, 96.0,
+                               94.0, 93.0, 92.0, 91.0, 90.0]
+    bars = pd.DataFrame({"close": prices}, index=dates)
+    result = filter.compute_scores(bars).dropna()
+    assert result.iloc[-1]["momentum_score"] == -1
+
+
+def test_volatility_score_high(filter):
+    """近20日年化波动率极高（>25%）时，volatility_score 应为 -1。"""
+    dates = pd.date_range("2024-01-02", periods=150, freq="B")
+    np.random.seed(0)
+    # 每日±3%波动，年化约 0.03 * sqrt(252) ≈ 47%，远高于25%
+    returns = np.random.choice([-0.03, 0.03], size=150)
+    prices = 100.0 * np.cumprod(1 + returns)
+    bars = pd.DataFrame({"close": prices}, index=dates)
+    result = filter.compute_scores(bars).dropna()
+    assert result.iloc[-1]["volatility_score"] == -1
