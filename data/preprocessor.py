@@ -50,9 +50,16 @@ class Preprocessor:
         """
         if df.empty:
             return df
+
+        # 检查必要列是否存在
+        required_cols = ["is_paused", "is_st", "is_limit_up"]
+        missing = [col for col in required_cols if col not in df.columns]
+        if missing:
+            raise ValueError(f"filter_tradeable 缺少必要列: {missing}，请先调用 mark_suspended/mark_st/mark_limit_flags")
+
         mask = (
             (~df["is_paused"]) &
             (~df["is_st"]) &
             (~df["is_limit_up"])
         )
-        return df[mask]
+        return df[mask].copy()

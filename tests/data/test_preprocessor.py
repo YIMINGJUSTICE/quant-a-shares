@@ -70,3 +70,13 @@ def test_preprocessor_handles_empty_dataframe(preprocessor):
                                    "is_limit_up", "is_limit_down"])
     result = preprocessor.filter_tradeable(empty)
     assert len(result) == 0
+
+
+def test_filter_tradeable_raises_on_missing_columns(preprocessor):
+    """缺少必要标记列时，应抛出描述性 ValueError。"""
+    df_no_flags = pd.DataFrame({
+        "code": ["000001.XSHE"],
+        "close": [10.0],
+    })
+    with pytest.raises(ValueError, match="缺少必要列"):
+        preprocessor.filter_tradeable(df_no_flags)
