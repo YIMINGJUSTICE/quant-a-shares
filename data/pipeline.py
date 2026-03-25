@@ -49,6 +49,7 @@ class DataPipeline:
             过滤后的日线DataFrame（只保留query_date当日行）
         """
         date_str = query_date.isoformat()
+        # 乘2以粗略覆盖节假日，确保获取足够的交易日数据
         start_str = (query_date - timedelta(days=lookback_days * 2)).isoformat()
         codes = self.universe.get_stocks(query_date)
 
@@ -64,6 +65,7 @@ class DataPipeline:
             bars.groupby("code")["money"]
             .mean()
             .rename("avg_turnover")
+            .reset_index()  # 转为含 code 和 avg_turnover 两列的 DataFrame
         )
 
         # 只保留query_date当日数据
