@@ -2,7 +2,8 @@ import pytest
 import pandas as pd
 import numpy as np
 from pathlib import Path
-import yaml
+
+from data.config_loader import load_params
 
 
 @pytest.fixture
@@ -14,9 +15,7 @@ def tmp_cache_dir(tmp_path):
 @pytest.fixture
 def params():
     """加载真实params.yaml配置。"""
-    config_path = Path(__file__).parent.parent / "config" / "params.yaml"
-    with open(config_path) as f:
-        return yaml.safe_load(f)
+    return load_params()
 
 
 @pytest.fixture
