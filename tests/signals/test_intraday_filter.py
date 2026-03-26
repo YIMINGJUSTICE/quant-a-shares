@@ -1,6 +1,7 @@
 # tests/signals/test_intraday_filter.py
 import datetime as dt
 from datetime import date
+from typing import List
 
 import pandas as pd
 import pytest
@@ -138,3 +139,131 @@ class TestCheckVolumeVwap:
             today_morning_vol=9999, today_afternoon_vol=9999, n_hist_days=0, close_1444=100.5,
         )
         assert f._check_volume_vwap(today, hist, vwap, cp) is True
+
+
+class TestCheckPattern:
+    """B 组：盘中形态四个条件（B1/B2/B3/B4）单元测试"""
+
+    VWAP = 100.0
+    PREV_CLOSE = 99.0
+    OPEN_PRICE = 99.5
+    CURRENT_PRICE = 101.0  # 对应 closes[44]=101.0
+
+    def _make_passing_closes(self) -> List[float]:
+        """
+        构造 B 组全部满足的 closes（45个值）。
+        - 索引37（14:05）close=101.0，周边100.0 → MA5=100.2，101.0>100.2 → B2 阳线通过
+        - 索引42/43/44 递增（无连跌）→ B3 通过
+        - day_low 由测试传入（98.0），(101.0-98)/98≈3.1% > 0.3% → B1 通过
+        """
+        closes = [100.0] * 45
+        closes[37] = 101.0  # 14:05 bar 的 close 明确高于 MA5
+        closes[42] = 100.3
+        closes[43] = 100.5
+        closes[44] = 101.0  # current_price = CURRENT_PRICE
+        return closes
+
+    def _make_passing_opens(self, closes: List[float]) -> List[float]:
+        """对应的 opens：索引37 设为 99.0（阳线：open < close=101.0）"""
+        opens = list(closes)
+        opens[37] = 99.0
+        return opens
+
+    def test_b1_fails_rebound_insufficient(self):
+        """B1: 从最低点反弹 ≤ 0.3% → False"""
+        # current_price=101.0，强制所有bar的low=100.9 → 反弹=(101.0-100.9)/100.9≈0.1%
+        closes = self._make_passing_closes()
+        opens = self._make_passing_opens(closes)
+        ts_list = [
+            pd.Timestamp(dt.datetime.combine(QUERY_DATE, dt.time(9, 30)) + dt.timedelta(minutes=5 * i))
+            if i < 24 else
+            pd.Timestamp(dt.datetime.combine(QUERY_DATE, dt.time(13, 0)) + dt.timedelta(minutes=5 * (i - 24)))
+            for i in range(45)
+        ]
+        rows = []
+        for i, ts in enumerate(ts_list):
+            c = closes[i]
+            o = opens[i]
+            rows.append({
+                "code": CODE,
+                "open": o, "high": c * 1.005, "low": 100.9,  # 强制 low=100.9
+                "close": c, "volume": 10_000, "money": 10_000 * c,
+            })
+        df = pd.DataFrame(rows, index=pd.DatetimeIndex(ts_list))
+        f = IntradayFilter()
+        assert f._check_pattern(df, self.VWAP, self.PREV_CLOSE, self.OPEN_PRICE, self.CURRENT_PRICE) is False
+
+    def test_b2_fails_no_bullish_above_ma(self):
+        """B2: 14:00后无阳线（所有bar close=open）→ False"""
+        closes = [100.0] * 45
+        # 全部平盘（close==open），B2 无阳线
+        df = make_min5_bars(CODE, QUERY_DATE, closes=closes, day_low=98.0)
+        f = IntradayFilter()
+        # B1: (101.0-98)/98≈3.1%>0.3% 通过；B2 失败
+        assert f._check_pattern(df, self.VWAP, self.PREV_CLOSE, self.OPEN_PRICE, self.CURRENT_PRICE) is False
+
+    def test_b2_passes_with_fewer_than_5_bars_for_ma(self):
+        """B2 均线可用bar < 5根: 用实际根数均值，仍能正确判断"""
+        # 构造只有2根bar：14:00(close=101.0,open=99.0) 和 14:05(close=102.0,open=100.5)
+        # 14:05 bar_pos=1：MA=mean([101.0,102.0])=101.5，102.0>101.5 → B2 通过
+        # B3: 2根<3 → 视为满足；B4: 102.0>prev_close=99.0 → 通过
+        ts1 = pd.Timestamp(dt.datetime.combine(QUERY_DATE, dt.time(14, 0)))
+        ts2 = pd.Timestamp(dt.datetime.combine(QUERY_DATE, dt.time(14, 5)))
+        short_df = pd.DataFrame([
+            {"code": CODE, "open": 99.0, "high": 102.0, "low": 98.0, "close": 101.0,
+             "volume": 1000, "money": 101_000.0},
+            {"code": CODE, "open": 100.5, "high": 103.0, "low": 100.0, "close": 102.0,
+             "volume": 1000, "money": 102_000.0},
+        ], index=pd.DatetimeIndex([ts1, ts2]))
+        f = IntradayFilter()
+        result = f._check_pattern(short_df, self.VWAP, self.PREV_CLOSE, self.OPEN_PRICE, 102.0)
+        assert result is True  # MA用实际2根均值，结果正确，不崩溃
+
+    def test_b3_fails_consecutive_decline(self):
+        """B3: 近3根有两连跌 → False"""
+        closes = self._make_passing_closes()
+        opens = self._make_passing_opens(closes)
+        # 最后3根强制下跌：100.5 → 100.2 → 99.8
+        closes[42] = 100.5
+        closes[43] = 100.2
+        closes[44] = 99.8   # current_price 对应此值
+        df = make_min5_bars(CODE, QUERY_DATE, closes=closes, opens=opens, day_low=98.0)
+        f = IntradayFilter()
+        # B1: (99.8-98)/98≈1.8%>0.3% 通过；B2: 索引37阳线(close=101.0>MA=100.2) 通过；B3 失败
+        assert f._check_pattern(df, self.VWAP, self.PREV_CLOSE, self.OPEN_PRICE, 99.8) is False
+
+    def test_b3_passes_when_fewer_than_3_bars(self):
+        """B3: 可用bar < 3根 → 视为满足"""
+        ts1 = pd.Timestamp(dt.datetime.combine(QUERY_DATE, dt.time(14, 0)))
+        ts2 = pd.Timestamp(dt.datetime.combine(QUERY_DATE, dt.time(14, 5)))
+        short_df = pd.DataFrame([
+            {"code": CODE, "open": 99.0, "high": 102.0, "low": 98.0, "close": 101.0,
+             "volume": 1000, "money": 101_000.0},
+            {"code": CODE, "open": 100.5, "high": 103.0, "low": 100.0, "close": 102.0,
+             "volume": 1000, "money": 102_000.0},
+        ], index=pd.DatetimeIndex([ts1, ts2]))
+        f = IntradayFilter()
+        result = f._check_pattern(short_df, self.VWAP, self.PREV_CLOSE, self.OPEN_PRICE, 102.0)
+        assert result is True  # 2根bar < 3，B3 视为满足
+
+    def test_b4_fails_price_below_all_supports(self):
+        """B4: current_price 低于 prev_close、VWAP 和 open_price 全部三个 → False"""
+        closes = self._make_passing_closes()
+        opens = self._make_passing_opens(closes)
+        df = make_min5_bars(CODE, QUERY_DATE, closes=closes, opens=opens, day_low=95.0)
+        f = IntradayFilter()
+        # current_price=97.0 < prev_close=99.0，< vwap=100.0，< open_price=99.5 → B4 失败
+        # B1: (97.0-95.0)/95.0≈2.1%>0.3% 通过；B2: 索引37阳线通过；B3通过
+        assert f._check_pattern(df, vwap=100.0, prev_close_price=99.0, open_price=99.5, current_price=97.0) is False
+
+    def test_b_all_pass(self):
+        """B 组全部满足 → True"""
+        closes = self._make_passing_closes()
+        opens = self._make_passing_opens(closes)
+        df = make_min5_bars(CODE, QUERY_DATE, closes=closes, opens=opens, day_low=98.0)
+        f = IntradayFilter()
+        # B1: (101.0-98)/98≈3.1%>0.3% ✓
+        # B2: 索引37 close=101.0>open=99.0（阳线），MA5=100.2，101.0>100.2 ✓
+        # B3: closes[42..44]=[100.3,100.5,101.0]，无连跌 ✓
+        # B4: 101.0>prev_close=99.0 ✓
+        assert f._check_pattern(df, self.VWAP, self.PREV_CLOSE, self.OPEN_PRICE, self.CURRENT_PRICE) is True

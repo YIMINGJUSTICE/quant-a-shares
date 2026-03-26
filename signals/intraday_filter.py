@@ -123,5 +123,48 @@ class IntradayFilter:
         open_price: float,
         current_price: float,
     ) -> bool:
-        """B 组桩实现，Task 3 完善。"""
+        """B 组：盘中形态四个条件（B1 + B2 + B3 + B4 全部满足）。"""
+        if m5_today.empty:
+            return False
+
+        # B1：从最低点有效反弹 > 0.3%
+        day_low = m5_today["low"].min()
+        if (current_price - day_low) / day_low <= 0.003:
+            return False
+
+        # B2：14:00后至少一根阳线的 close > 该bar的5分钟均线
+        pm_bars = m5_today[m5_today.index.time >= dt.time(14, 0)]
+        if pm_bars.empty:
+            return False
+
+        all_closes = m5_today["close"].values
+        found = False
+        for pm_i in range(len(pm_bars)):
+            bar = pm_bars.iloc[pm_i]
+            if bar["close"] <= bar["open"]:  # 非阳线
+                continue
+            # 在全量 m5_today 中定位该bar（用 get_indexer 避免重复索引歧义）
+            positions = m5_today.index.get_indexer([pm_bars.index[pm_i]])
+            bar_pos = int(positions[0])
+            start = max(0, bar_pos - 4)
+            ma5 = float(np.mean(all_closes[start: bar_pos + 1]))
+            if bar["close"] > ma5:
+                found = True
+                break
+        if not found:
+            return False
+
+        # B3：近3根5分钟K线无两连跌
+        last_3 = m5_today.tail(3)
+        if len(last_3) >= 3:
+            c = last_3["close"].values
+            if c[1] < c[0] and c[2] < c[1]:
+                return False
+
+        # B4：current_price 高于三个支撑位中任意一个
+        if (current_price <= prev_close_price and
+                current_price <= vwap and
+                current_price <= open_price):
+            return False
+
         return True
