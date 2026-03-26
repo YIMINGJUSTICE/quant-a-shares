@@ -1,7 +1,6 @@
 # tests/signals/test_intraday_filter.py
 import datetime as dt
 from datetime import date
-from typing import List
 
 import pandas as pd
 import pytest
@@ -9,7 +8,6 @@ import pytest
 from tests.signals.conftest import (
     make_min1_bars,
     make_min5_bars,
-    _make_min5_timestamps,
 )
 
 QUERY_DATE = date(2024, 3, 15)
@@ -44,7 +42,7 @@ class TestHelpers:
         assert df["low"].min() == 95.0
 
     def test_min5_index_36_is_1400(self):
-        """5分钟bar索引36对应14:00"""
-        ts_list = _make_min5_timestamps(QUERY_DATE)
-        assert ts_list[36].time() == dt.time(14, 0)
-        assert ts_list[44].time() == dt.time(14, 40)
+        """5分钟bar索引36对应14:00，索引44对应14:40"""
+        df = make_min5_bars(CODE, QUERY_DATE)
+        assert df.index[36].time() == dt.time(14, 0)
+        assert df.index[44].time() == dt.time(14, 40)

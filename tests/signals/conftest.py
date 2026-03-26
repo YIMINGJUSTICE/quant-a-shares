@@ -1,4 +1,6 @@
 # tests/signals/conftest.py
+import datetime as dt
+from datetime import date as date_type
 from typing import List, Optional
 
 import numpy as np
@@ -69,8 +71,6 @@ def make_daily_bars(
 
 
 # --- 以下为 M3b IntradayFilter 测试辅助函数 ---
-import datetime as dt
-from datetime import date as date_type
 
 
 def _make_min1_timestamps(d: date_type) -> List[pd.Timestamp]:
@@ -200,10 +200,16 @@ def make_min5_bars(
 
     closes: 45个bar的收盘价（索引0=09:30, 索引36=14:00, 索引44=14:40）。
     opens:  45个bar的开盘价，默认与closes相同（平盘bar，非阳线）。
-    day_low: 若指定，将索引0（09:30 bar）的low设为此值，制造当日最低点。
+    day_low: 若指定，将索引0（09:30 bar）的low设为此值。
+             仅当 day_low < min(closes) * 0.995 时，该值才是当日真正的最低点。
     """
     ts_list = _make_min5_timestamps(query_date)
     n = len(ts_list)  # 45
+
+    if closes is not None and len(closes) != n:
+        raise ValueError(f"closes 长度须为 {n}，实际传入 {len(closes)}")
+    if opens is not None and len(opens) != n:
+        raise ValueError(f"opens 长度须为 {n}，实际传入 {len(opens)}")
 
     _closes = closes if closes is not None else [default_price] * n
     _opens = opens if opens is not None else list(_closes)
