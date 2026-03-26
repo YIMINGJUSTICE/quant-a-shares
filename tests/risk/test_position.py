@@ -179,6 +179,24 @@ def test_compute_available_capital_cap(sizer):
     assert result[0].size_yuan == pytest.approx(60_000, rel=1e-6)
 
 
+def test_compute_zero_available_capital(sizer):
+    """持仓市值已达到仓位上限，可用资金为 0 → 返回空列表。"""
+    # net_value=100_000, NORMAL上限70%=70_000, 持仓市值恰好=70_000
+    positions = [make_position("000001.XSHE", current_price=100.0, quantity=700)]
+    portfolio = make_portfolio(net_value=100_000, positions=positions)
+    signals = [make_signal("000002.XSHE")]
+    result = sizer.compute(signals, portfolio, "NORMAL", allowed=True, risk_ratio=0.010)
+    assert result == []
+
+
+def test_compute_invalid_regime_raises(sizer):
+    """传入未知 market_regime → 抛出 ValueError。"""
+    portfolio = make_portfolio()
+    signals = [make_signal("000001.XSHE")]
+    with pytest.raises(ValueError, match="未知 market_regime"):
+        sizer.compute(signals, portfolio, "INVALID", allowed=True, risk_ratio=0.010)
+
+
 def test_compute_fills_to_max_positions(sizer):
     """已持仓4只时，最多再开1只新仓，后续信号均被丢弃。"""
     # 4只已持仓，每只1000元市值（极小，不影响可用资金）

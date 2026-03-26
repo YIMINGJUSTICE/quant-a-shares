@@ -6,9 +6,11 @@ from risk import RiskState
 # 熔断阈值常量
 WEEKLY_CIRCUIT = 0.05         # 周回撤触发阈值
 MONTHLY_CIRCUIT = 0.10        # 月回撤触发阈值
-ALERT_LOSS_COUNT = 8          # 连续亏损触发警报
-PAUSE_LOSS_COUNT = 5          # 连续亏损暂停交易
-REDUCE_LOSS_COUNT = 3         # 连续亏损降低风险比例
+# 连续亏损触发阈值（从高到低：8→ALERT_HALTED > 5→CONSECUTIVE_PAUSED > 3→RISK_REDUCED）
+# 注意：ALERT_LOSS_COUNT(8) 是最高级别熔断（完全禁止开仓），阈值最高，数字更大
+ALERT_LOSS_COUNT = 8          # 连续亏损 ≥8 次：ALERT_HALTED（最高级别，完全停止）
+PAUSE_LOSS_COUNT = 5          # 连续亏损 ≥5 次：CONSECUTIVE_PAUSED（暂停开仓）
+REDUCE_LOSS_COUNT = 3         # 连续亏损 ≥3 次：RISK_REDUCED（降低风险比例）
 RISK_RATIO_NORMAL = 0.010     # 正常状态单笔风险比例
 RISK_RATIO_REDUCED = 0.005    # 连续亏损 ≥3 次时的降低风险比例
 

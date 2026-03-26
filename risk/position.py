@@ -45,6 +45,8 @@ class PositionSizer:
 
         if market_regime == "PAUSED":
             return []
+        if market_regime not in ("NORMAL", "REDUCED"):
+            raise ValueError(f"未知 market_regime: {market_regime!r}，期望 NORMAL / REDUCED / PAUSED")
 
         net_value = portfolio.net_value
         pos_count = len(portfolio.positions)
