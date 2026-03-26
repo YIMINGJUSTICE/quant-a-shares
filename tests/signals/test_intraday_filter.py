@@ -342,3 +342,65 @@ class TestApply:
         prev_close = pd.Series({CODE: 99.0})
         result = IntradayFilter().apply([CODE], QUERY_DATE, min1, min5, prev_close)
         assert result == [CODE]
+
+
+@pytest.mark.integration
+class TestIntradayFilterIntegration:
+    """
+    集成测试：使用聚宽 API 拉取真实分钟数据，端到端验证。
+    运行：pytest -m integration tests/signals/test_intraday_filter.py
+    """
+
+    def test_real_data_does_not_crash(self):
+        """真实分钟数据：apply() 不崩溃，返回值格式正确。"""
+        import jqdatasdk as jq
+        from data.config_loader import load_config
+
+        cfg = load_config()
+        jq.auth(cfg["jqdata"]["username"], cfg["jqdata"]["password"])
+
+        test_date = date(2025, 3, 14)
+        test_codes = ["000001.XSHE", "600519.XSHG"]
+
+        # 拉取当日+前5日共6个交易日的1分钟数据
+        trading_days = jq.get_trade_days(
+            start_date=test_date - pd.Timedelta(days=10),
+            end_date=test_date,
+        )[-6:]
+
+        dfs1 = []
+        for code in test_codes:
+            for d in trading_days:
+                df = jq.get_price(
+                    code,
+                    start_date=str(d) + " 09:30:00",
+                    end_date=str(d) + " 14:45:00",
+                    frequency="1m",
+                    fields=["open", "high", "low", "close", "volume", "money"],
+                )
+                df["code"] = code
+                dfs1.append(df)
+        min1_bars = pd.concat(dfs1)
+
+        dfs5 = []
+        for code in test_codes:
+            df5 = jq.get_price(
+                code,
+                start_date=str(test_date) + " 09:30:00",
+                end_date=str(test_date) + " 14:45:00",
+                frequency="5m",
+                fields=["open", "high", "low", "close", "volume", "money"],
+            )
+            df5["code"] = code
+            dfs5.append(df5)
+        min5_bars = pd.concat(dfs5)
+
+        prev_close = pd.Series({"000001.XSHE": 11.5, "600519.XSHG": 1500.0})
+
+        f = IntradayFilter()
+        result = f.apply(test_codes, test_date, min1_bars, min5_bars, prev_close)
+
+        assert isinstance(result, list)
+        for code in result:
+            assert isinstance(code, str)
+            assert code in test_codes
