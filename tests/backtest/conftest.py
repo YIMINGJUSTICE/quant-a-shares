@@ -22,11 +22,12 @@ def make_exit_min1_bars(
     closes: Optional[List[float]] = None,
     volumes: Optional[List[float]] = None,
     highs: Optional[List[float]] = None,
+    opens: Optional[List[float]] = None,
 ) -> pd.DataFrame:
     """
     构造 ExitTracker 测试用的1分钟K线（09:30~14:55，共236根）。
     上午：09:30~11:29 = 120根；下午：13:00~14:55 = 116根。
-    默认 close=100.0，volume=1000，high=close+0.5。
+    默认 close=100.0，volume=1000，high=close+0.5，open=close。
     """
     # 上午 09:30-11:29
     times_am = (
@@ -49,10 +50,12 @@ def make_exit_min1_bars(
         volumes = [1000.0] * n
     if highs is None:
         highs = [c + 0.5 for c in closes]
+    if opens is None:
+        opens = closes[:]
 
     df = pd.DataFrame({
         "code": code,
-        "open": closes,
+        "open": opens,
         "high": highs,
         "low": [c - 0.5 for c in closes],
         "close": closes,
@@ -151,4 +154,5 @@ def make_sized_order(
     signal_type: str = "A",
     size_yuan: float = 100_000,
 ) -> SizedOrder:
+    """构造测试用 SizedOrder（仓位已计算的买入指令）。"""
     return SizedOrder(code=code, signal_type=signal_type, score=0.8, size_yuan=size_yuan)
