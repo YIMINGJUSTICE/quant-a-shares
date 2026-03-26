@@ -257,3 +257,88 @@ class TestCheckPattern:
         # B3: closes[42..44]=[100.3,100.5,101.0]，无连跌 ✓
         # B4: 101.0>prev_close=99.0 ✓
         assert f._check_pattern(df, self.VWAP, self.PREV_CLOSE, self.OPEN_PRICE, self.CURRENT_PRICE) is True
+
+
+class TestApply:
+    """apply() 端到端批量过滤全流程测试"""
+
+    def _build_passing_inputs(self, code: str = CODE):
+        """构造 apply() 的全部输入，使该 code 通过所有条件。"""
+        min1 = make_min1_bars(
+            code, QUERY_DATE,
+            today_morning_vol=500,       # < 1000×1.1=1100 → A1 通过
+            today_afternoon_vol=300,     # < 600×0.8=480 → A2 通过
+            hist_morning_vol=1000,
+            hist_afternoon_vol=600,
+            close_1444=101.0,            # > 100×0.995=99.5 → A3 通过
+            open_price=99.5,
+        )
+        # B 组满足的5分钟K线
+        closes = [100.0] * 45
+        closes[37] = 101.0   # 14:05 阳线（MA5=100.2，101.0>100.2）
+        closes[42] = 100.3
+        closes[43] = 100.5
+        closes[44] = 101.0
+        opens = list(closes)
+        opens[37] = 99.0     # 14:05 阳线
+        min5 = make_min5_bars(code, QUERY_DATE, closes=closes, opens=opens, day_low=98.0)
+        prev_close = pd.Series({code: 99.0})
+        return min1, min5, prev_close
+
+    def test_all_conditions_pass_single_code(self):
+        """全部条件满足（单股票）→ 返回 [code]"""
+        min1, min5, prev_close = self._build_passing_inputs()
+        result = IntradayFilter().apply([CODE], QUERY_DATE, min1, min5, prev_close)
+        assert result == [CODE]
+
+    def test_a_fail_returns_empty(self):
+        """A 组失败（上午放量）→ 返回 []"""
+        min1 = make_min1_bars(
+            CODE, QUERY_DATE,
+            today_morning_vol=1200,  # >= 1000×1.1 → A1 失败
+        )
+        closes = [100.0] * 45
+        min5 = make_min5_bars(CODE, QUERY_DATE, closes=closes)
+        prev_close = pd.Series({CODE: 99.0})
+        result = IntradayFilter().apply([CODE], QUERY_DATE, min1, min5, prev_close)
+        assert result == []
+
+    def test_multi_code_preserves_order(self):
+        """多股票：部分通过，顺序与输入 codes 一致"""
+        code_a = "000001.XSHE"
+        code_b = "000002.XSHE"  # 将会失败（A1 放量）
+        code_c = "000003.XSHE"
+
+        min1_a, min5_a, _ = self._build_passing_inputs(code_a)
+        min1_c, min5_c, _ = self._build_passing_inputs(code_c)
+
+        # code_b: A1 放量 → 失败
+        min1_b = make_min1_bars(code_b, QUERY_DATE, today_morning_vol=1200)
+        closes_b = [100.0] * 45
+        min5_b = make_min5_bars(code_b, QUERY_DATE, closes=closes_b)
+
+        min1 = pd.concat([min1_a, min1_b, min1_c])
+        min5 = pd.concat([min5_a, min5_b, min5_c])
+        prev_close = pd.Series({code_a: 99.0, code_b: 99.0, code_c: 99.0})
+
+        result = IntradayFilter().apply([code_a, code_b, code_c], QUERY_DATE, min1, min5, prev_close)
+        assert result == [code_a, code_c]
+
+    def test_zero_hist_does_not_filter_on_volume(self):
+        """历史数据0天 → 量能条件视为满足，不因此被过滤"""
+        min1 = make_min1_bars(
+            CODE, QUERY_DATE,
+            n_hist_days=0,
+            today_morning_vol=9999,   # 若有均量必失败
+            today_afternoon_vol=9999,
+            close_1444=101.0,         # A3 通过
+            open_price=99.5,
+        )
+        closes = [100.0] * 45
+        closes[37] = 101.0
+        opens = list(closes)
+        opens[37] = 99.0
+        min5 = make_min5_bars(CODE, QUERY_DATE, closes=closes, opens=opens, day_low=98.0)
+        prev_close = pd.Series({CODE: 99.0})
+        result = IntradayFilter().apply([CODE], QUERY_DATE, min1, min5, prev_close)
+        assert result == [CODE]
