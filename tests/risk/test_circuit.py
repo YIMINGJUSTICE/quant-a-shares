@@ -1,7 +1,7 @@
 # tests/risk/test_circuit.py
 import pytest
 
-from risk import Position, Portfolio, RiskState, SizedOrder
+from risk import Portfolio, RiskState, SizedOrder
 from risk.circuit import CircuitBreaker
 
 
@@ -10,16 +10,6 @@ def test_imports():
     state = RiskState()
     assert state.weekly_pnl_ratio == 0.0
     assert state.consecutive_losses == 0
-
-    pos = Position(
-        code="000001.XSHE",
-        cost_price=100.0,
-        current_price=98.0,
-        quantity=1000,
-        days_held=1,
-        signal_type="A",
-    )
-    assert pos.code == "000001.XSHE"
 
 
 @pytest.fixture
@@ -41,16 +31,18 @@ def test_check_account_halted_at_boundary(cb):
 def test_check_account_halted_exceeds(cb):
     """月亏超过 -10%，触发账户级熔断。"""
     state = RiskState(monthly_pnl_ratio=-0.11)
-    allowed, _, reason = cb.check(state)
+    allowed, ratio, reason = cb.check(state)
     assert not allowed
+    assert ratio == 0.0
     assert reason == "ACCOUNT_HALTED"
 
 
 def test_check_strategy_halted_at_boundary(cb):
     """周亏恰好 -5%（月亏未触发），触发策略级熔断。"""
     state = RiskState(monthly_pnl_ratio=-0.01, weekly_pnl_ratio=-0.05, consecutive_losses=0)
-    allowed, _, reason = cb.check(state)
+    allowed, ratio, reason = cb.check(state)
     assert not allowed
+    assert ratio == 0.0
     assert reason == "STRATEGY_HALTED"
 
 
@@ -135,7 +127,7 @@ def test_update_month_reset():
     old = RiskState(weekly_pnl_ratio=-0.02, monthly_pnl_ratio=-0.08, consecutive_losses=0)
     new = CircuitBreaker.update(old, trade_pnl_ratio=-0.01, month_reset=True)
     assert new.monthly_pnl_ratio == pytest.approx(-0.01)
-    assert new.weekly_pnl_ratio == pytest.approx(-0.02 + (-0.01))
+    assert new.weekly_pnl_ratio == pytest.approx(-0.02 - 0.01)
 
 
 def test_update_both_resets():
