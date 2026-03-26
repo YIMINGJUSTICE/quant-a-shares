@@ -42,3 +42,41 @@ class CircuitBreaker:
         if risk_state.consecutive_losses >= REDUCE_LOSS_COUNT:
             return True, RISK_RATIO_REDUCED, "RISK_REDUCED"
         return True, RISK_RATIO_NORMAL, "NORMAL"
+
+    @staticmethod
+    def update(
+        risk_state: RiskState,
+        trade_pnl_ratio: float,
+        *,
+        week_reset: bool = False,
+        month_reset: bool = False,
+    ) -> RiskState:
+        """
+        每笔交易平仓后调用，返回更新后的 RiskState（原对象不修改）。
+
+        Args:
+            risk_state:      当前风控状态
+            trade_pnl_ratio: 本次交易盈亏 / 净值（正为盈，负为亏，0 计入亏损）
+            week_reset:      True 表示新的一周开始，weekly_pnl_ratio 先清零
+            month_reset:     True 表示新的一月开始，monthly_pnl_ratio 先清零
+                             两个字段独立处理，月初第一个交易日恰为周一时两者同时重置。
+        """
+        # 确定各字段起始值（week_reset / month_reset 独立处理，互不影响）
+        weekly = 0.0 if week_reset else risk_state.weekly_pnl_ratio
+        monthly = 0.0 if month_reset else risk_state.monthly_pnl_ratio
+
+        # 累加本次交易盈亏
+        weekly += trade_pnl_ratio
+        monthly += trade_pnl_ratio
+
+        # 更新连续亏损计数：严格 > 0 才清零，== 0 视为亏损
+        if trade_pnl_ratio > 0:
+            consecutive = 0
+        else:
+            consecutive = risk_state.consecutive_losses + 1
+
+        return RiskState(
+            weekly_pnl_ratio=weekly,
+            monthly_pnl_ratio=monthly,
+            consecutive_losses=consecutive,
+        )

@@ -95,3 +95,53 @@ def test_check_normal(cb):
     assert allowed
     assert ratio == pytest.approx(0.010)
     assert reason == "NORMAL"
+
+
+# ── update() 测试 ──────────────────────────────────────────
+
+def test_update_profit_clears_consecutive():
+    """盈利（> 0）后，连续亏损计数清零，pnl 正常累加。"""
+    old = RiskState(weekly_pnl_ratio=-0.02, monthly_pnl_ratio=-0.03, consecutive_losses=3)
+    new = CircuitBreaker.update(old, trade_pnl_ratio=0.005)
+    assert new.consecutive_losses == 0
+    assert new.weekly_pnl_ratio == pytest.approx(-0.02 + 0.005)
+    assert new.monthly_pnl_ratio == pytest.approx(-0.03 + 0.005)
+
+
+def test_update_loss_increments_consecutive():
+    """亏损（< 0）后，连续亏损计数递增。"""
+    old = RiskState(consecutive_losses=2)
+    new = CircuitBreaker.update(old, trade_pnl_ratio=-0.01)
+    assert new.consecutive_losses == 3
+
+
+def test_update_breakeven_increments_consecutive():
+    """保本（== 0.0）计入亏损，连续亏损计数递增。"""
+    old = RiskState(consecutive_losses=1)
+    new = CircuitBreaker.update(old, trade_pnl_ratio=0.0)
+    assert new.consecutive_losses == 2
+
+
+def test_update_week_reset():
+    """week_reset=True：weekly_pnl_ratio 从 0 开始累加，monthly 正常累加。"""
+    old = RiskState(weekly_pnl_ratio=-0.04, monthly_pnl_ratio=-0.03, consecutive_losses=0)
+    new = CircuitBreaker.update(old, trade_pnl_ratio=0.01, week_reset=True)
+    assert new.weekly_pnl_ratio == pytest.approx(0.01)
+    assert new.monthly_pnl_ratio == pytest.approx(-0.03 + 0.01)
+
+
+def test_update_month_reset():
+    """month_reset=True：monthly_pnl_ratio 从 0 开始累加，weekly 正常累加。"""
+    old = RiskState(weekly_pnl_ratio=-0.02, monthly_pnl_ratio=-0.08, consecutive_losses=0)
+    new = CircuitBreaker.update(old, trade_pnl_ratio=-0.01, month_reset=True)
+    assert new.monthly_pnl_ratio == pytest.approx(-0.01)
+    assert new.weekly_pnl_ratio == pytest.approx(-0.02 + (-0.01))
+
+
+def test_update_both_resets():
+    """week_reset + month_reset 同时成立：两字段各自独立清零，互不影响。"""
+    old = RiskState(weekly_pnl_ratio=-0.04, monthly_pnl_ratio=-0.09, consecutive_losses=1)
+    new = CircuitBreaker.update(old, trade_pnl_ratio=-0.01, week_reset=True, month_reset=True)
+    assert new.weekly_pnl_ratio == pytest.approx(-0.01)
+    assert new.monthly_pnl_ratio == pytest.approx(-0.01)
+    assert new.consecutive_losses == 2
