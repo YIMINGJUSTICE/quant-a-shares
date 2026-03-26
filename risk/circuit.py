@@ -12,6 +12,8 @@ REDUCE_LOSS_COUNT = 3         # 连续亏损降低风险比例
 RISK_RATIO_NORMAL = 0.010     # 正常状态单笔风险比例
 RISK_RATIO_REDUCED = 0.005    # 连续亏损 ≥3 次时的降低风险比例
 
+# 优先级由高到低：月熔断(>=10%) > 周熔断(>=5%) > 警报(>=8次) > 暂停(5~7次) > 降仓(3~4次) > 正常
+
 
 class CircuitBreaker:
     """

@@ -1,5 +1,8 @@
 # tests/risk/test_circuit.py
+import pytest
+
 from risk import Position, Portfolio, RiskState, SizedOrder
+from risk.circuit import CircuitBreaker
 
 
 def test_imports():
@@ -17,10 +20,6 @@ def test_imports():
         signal_type="A",
     )
     assert pos.code == "000001.XSHE"
-
-
-import pytest
-from risk.circuit import CircuitBreaker
 
 
 @pytest.fixture
