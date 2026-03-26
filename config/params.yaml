@@ -81,4 +81,10 @@ exit:
   trailing_activation: 0.01
   trailing_stop_pct: 0.005
   ma5_period: 5
-  volume_lookback: 10
+  volume_lookback: 5
+  volume_confirm_ratio: 1.0
+
+backtest:
+  initial_cash: 1000000        # 初始资金（元）
+  buy_cost_rate: 0.0013        # 买入成本：佣金0.03% + 滑点0.10%
+  sell_cost_rate: 0.0023       # 卖出成本：佣金0.03% + 印花税0.10% + 滑点0.10%
