@@ -36,7 +36,7 @@ def make_position(
 
 def make_portfolio(
     net_value: float = 1_000_000.0,
-    positions: list = None,
+    positions: "List[Position] | None" = None,
 ) -> Portfolio:
     return Portfolio(net_value=net_value, positions=positions or [])
 
@@ -134,6 +134,9 @@ def test_compute_multi_signal_sorted_by_score(sizer):
     assert result[0].code == "000002.XSHE"  # 最高分排第一
     assert result[1].code == "000003.XSHE"
     assert result[2].code == "000001.XSHE"
+    # 空仓时可用资金充足，单笔上限 200_000 为约束，三笔金额相同
+    for order in result:
+        assert order.size_yuan == pytest.approx(200_000, rel=1e-6)
 
 
 def test_compute_risk_reduced_ratio(sizer):
@@ -185,7 +188,7 @@ def test_compute_fills_to_max_positions(sizer):
     ]
     portfolio = make_portfolio(net_value=1_000_000, positions=positions)
     # 6个信号，只能开1只（持仓数 4+1=5 即满 MAX_POSITIONS）
-    signals = [make_signal(f"0000{90 + i}.XSHE", score=0.9 - i * 0.1) for i in range(6)]
+    signals = [make_signal(f"0000{90 + i:02d}.XSHE", score=0.9 - i * 0.1) for i in range(6)]
     result = sizer.compute(signals, portfolio, "NORMAL", allowed=True, risk_ratio=0.010)
 
     assert len(result) == 1

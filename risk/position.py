@@ -81,7 +81,9 @@ class PositionSizer:
             size = min(theoretical, single_cap, available)
 
             if size < MIN_ORDER_SIZE:
-                break  # 可用资金不足，后续信号同样不足
+                # available 单调递减，三者中仅 available 变化；
+                # 一旦 size < MIN_ORDER_SIZE，后续可用资金只会更少，直接退出
+                break
 
             orders.append(SizedOrder(
                 code=signal.code,
