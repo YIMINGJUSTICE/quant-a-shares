@@ -352,12 +352,19 @@ class TestIntradayFilterIntegration:
     """
 
     def test_real_data_does_not_crash(self):
-        """真实分钟数据：apply() 不崩溃，返回值格式正确。"""
-        import jqdatasdk as jq
-        from data.config_loader import load_config
+        """真实分钟数据端到端验证：apply() 不崩溃，返回值格式正确。
 
-        cfg = load_config()
-        jq.auth(cfg["jqdata"]["username"], cfg["jqdata"]["password"])
+        选取平安银行(000001.XSHE)和贵州茅台(600519.XSHG)作为代表性样本。
+        日期固定为 2025-03-14（已知有数据的交易日）。
+        prev_close 使用近似收盘价（测试不验证具体结果，只验证不崩溃和类型正确）。
+        """
+        try:
+            import jqdatasdk as jq
+            from data.config_loader import load_config
+            cfg = load_config()
+            jq.auth(cfg["jqdata"]["username"], cfg["jqdata"]["password"])
+        except Exception as e:
+            pytest.skip(f"聚宽 API 不可用或配置缺失: {e}")
 
         test_date = date(2025, 3, 14)
         test_codes = ["000001.XSHE", "600519.XSHG"]
@@ -381,6 +388,8 @@ class TestIntradayFilterIntegration:
                 df["code"] = code
                 dfs1.append(df)
         min1_bars = pd.concat(dfs1)
+        if min1_bars.empty:
+            pytest.skip("1分钟数据为空")
 
         dfs5 = []
         for code in test_codes:
@@ -394,6 +403,8 @@ class TestIntradayFilterIntegration:
             df5["code"] = code
             dfs5.append(df5)
         min5_bars = pd.concat(dfs5)
+        if min5_bars.empty:
+            pytest.skip("5分钟数据为空")
 
         prev_close = pd.Series({"000001.XSHE": 11.5, "600519.XSHG": 1500.0})
 
