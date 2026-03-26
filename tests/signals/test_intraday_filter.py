@@ -9,6 +9,7 @@ from tests.signals.conftest import (
     make_min1_bars,
     make_min5_bars,
 )
+from signals.intraday_filter import IntradayFilter
 
 QUERY_DATE = date(2024, 3, 15)
 CODE = "000001.XSHE"
@@ -48,9 +49,6 @@ class TestHelpers:
         assert df.index[44].time() == dt.time(14, 40)
 
 
-from signals.intraday_filter import IntradayFilter
-
-
 class TestCheckVolumeVwap:
     """A 组：分时量价三个条件（A1/A2/A3）单元测试"""
 
@@ -88,13 +86,30 @@ class TestCheckVolumeVwap:
         f, today, hist, vwap, cp = self._build(today_morning_vol=1200, hist_morning_vol=1000)
         assert f._check_volume_vwap(today, hist, vwap, cp) is False
 
-    def test_a1_passes_at_boundary(self):
-        """A1: 今日上午量严格小于均量×1.1 → A1 通过"""
+    def test_a1_boundary(self):
+        """A1: 今日上午量 >= 均量×1.1 → False；严格小于 → True
+        注意：conftest 按 vol/180 分配再累加，存在浮点误差，故用 1200（>>1100）
+        代替精确 1100 来测试"超过阈值"分支，避免 FP 边界不稳定。
+        """
+        # 明显超过 1000×1.1=1100 → 条件失败（>= 1.1 触发过滤）
         f, today, hist, vwap, cp = self._build(
-            today_morning_vol=1099, today_afternoon_vol=300,
-            hist_morning_vol=1000, hist_afternoon_vol=600, close_1444=100.5,
+            today_morning_vol=1200,
+            today_afternoon_vol=300,
+            hist_morning_vol=1000,
+            hist_afternoon_vol=600,
+            close_1444=100.5,
         )
-        assert f._check_volume_vwap(today, hist, vwap, cp) is True
+        assert f._check_volume_vwap(today, hist, vwap, cp) is False
+
+        # 严格小于 1100 → A1 通过
+        f2, today2, hist2, vwap2, cp2 = self._build(
+            today_morning_vol=1099,
+            today_afternoon_vol=300,
+            hist_morning_vol=1000,
+            hist_afternoon_vol=600,
+            close_1444=100.5,
+        )
+        assert f2._check_volume_vwap(today2, hist2, vwap2, cp2) is True
 
     def test_a2_fails_afternoon_vol_not_shrinking(self):
         """A2: 今日午后量 >= 均量×0.8 → False"""

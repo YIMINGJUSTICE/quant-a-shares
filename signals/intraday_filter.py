@@ -7,6 +7,23 @@ import numpy as np
 import pandas as pd
 
 
+def _hist_avg(hist_df: pd.DataFrame, t_start: dt.time, t_end: dt.time) -> float:
+    """计算历史各日时间窗口内的平均成交量。无历史数据返回 0.0。"""
+    if hist_df.empty:
+        return 0.0
+    dates = pd.DatetimeIndex(hist_df.index).normalize().unique()
+    day_vols = []
+    for d in dates:
+        day_mask = hist_df.index.normalize() == d
+        window = hist_df[
+            day_mask &
+            (hist_df.index.time >= t_start) &
+            (hist_df.index.time < t_end)
+        ]
+        day_vols.append(window["volume"].sum())
+    return float(np.mean(day_vols)) if day_vols else 0.0
+
+
 class IntradayFilter:
     """盘面二次过滤器。无状态，可多次调用。"""
 
@@ -53,6 +70,7 @@ class IntradayFilter:
             total_money = m1_today["money"].sum()
             if total_volume == 0:
                 continue
+            # VWAP = 累计成交额 / 累计成交量（含14:44 bar，即当日截至评估时点的全量VWAP，符合 spec 定义）
             vwap = total_money / total_volume
 
             if not self._check_volume_vwap(m1_today, m1_hist, vwap, current_price):
@@ -73,21 +91,6 @@ class IntradayFilter:
     ) -> bool:
         """A 组：A1 + A2 + A3 全部满足。"""
 
-        def _hist_avg(hist_df: pd.DataFrame, t_start: dt.time, t_end: dt.time) -> float:
-            if hist_df.empty:
-                return 0.0
-            dates = pd.DatetimeIndex(hist_df.index).normalize().unique()
-            day_vols = []
-            for d in dates:
-                day_mask = hist_df.index.normalize() == d
-                window = hist_df[
-                    day_mask &
-                    (hist_df.index.time >= t_start) &
-                    (hist_df.index.time < t_end)
-                ]
-                day_vols.append(window["volume"].sum())
-            return float(np.mean(day_vols)) if day_vols else 0.0
-
         # A1：[09:30, 14:00) 今日量 < 均量×1.1
         today_morning_vol = m1_today[
             (m1_today.index.time >= dt.time(9, 30)) &
@@ -97,7 +100,7 @@ class IntradayFilter:
         if hist_morning_avg > 0 and today_morning_vol >= hist_morning_avg * 1.1:
             return False
 
-        # A2：[14:00, 14:30) 今日量 < 均量×0.8
+        # A2：[14:00, 14:30) 今日量 < 均量×0.8（缩量：尾盘蓄势，避免放量出货）
         today_afternoon_vol = m1_today[
             (m1_today.index.time >= dt.time(14, 0)) &
             (m1_today.index.time < dt.time(14, 30))
