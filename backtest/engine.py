@@ -1,0 +1,214 @@
+# backtest/engine.py
+from __future__ import annotations
+
+from datetime import date
+from typing import Callable, Dict, List, Optional, Tuple
+
+import pandas as pd
+
+from backtest import BacktestResult, TradeRecord
+from backtest.exit_tracker import ExitTracker
+from backtest.metrics import MetricsCalculator
+from backtest.portfolio import PortfolioState
+from risk import Portfolio, Position, RiskState, SizedOrder
+from risk.circuit import CircuitBreaker
+from risk.position import PositionSizer
+from signals import SignalResult
+
+
+class BacktestEngine:
+    """
+    回测主引擎：逐日驱动，调用 M1-M4 模块，产出 BacktestResult。
+
+    每日循环步骤：
+    1. 处理昨日 limit_down_pending 持仓（以当日开盘价出场）
+    2. 递增所有 active 持仓的 hold_days
+    3. 获取当日信号，通过盘面过滤
+    4. 加载分钟数据，运行 ExitTracker 处理持仓
+    5. 通过 M4 计算仓位，执行开仓
+    6. 记录当日净值
+    """
+
+    def __init__(self, params: dict) -> None:
+        self._params = params
+        self._buy_cost = params["backtest"]["buy_cost_rate"]
+        self._sell_cost = params["backtest"]["sell_cost_rate"]
+        self._initial_cash = params["backtest"].get("initial_cash", 1_000_000)
+
+    def run(
+        self,
+        start_date: date,
+        end_date: date,
+        trading_days: List[date],
+        signal_fn: Callable[[date], List[SignalResult]],
+        intraday_filter_fn: Callable[[List[str], date], List[str]],
+        market_regime_fn: Callable[[date], str],
+        data_fn: Callable[[str, date], Tuple[pd.DataFrame, pd.DataFrame]],
+        prev_close_fn: Callable[[str, date], float],
+        daily_bar_fn: Callable[[str, date], pd.Series],
+    ) -> BacktestResult:
+        """
+        逐日驱动回测。
+
+        signal_fn(date) → List[SignalResult]：当日日线信号（已过 M3a）
+        intraday_filter_fn(codes, date) → List[str]：M3b 盘面过滤
+        market_regime_fn(date) → str："NORMAL"/"REDUCED"/"PAUSED"
+        data_fn(code, date) → (min1_bars, min5_bars)：按需加载当日分钟数据
+        prev_close_fn(code, date) → float：昨日收盘价（用于开仓 raw price）
+        daily_bar_fn(code, date) → pd.Series：当日日线 bar（含 open, is_limit_down）
+        """
+        portfolio = PortfolioState(self._initial_cash)
+        exit_tracker = ExitTracker()
+        circuit_breaker = CircuitBreaker()
+        position_sizer = PositionSizer()
+
+        risk_state = RiskState()
+        trades: List[TradeRecord] = []
+        daily_nav_dict: Dict[date, float] = {}
+
+        days_in_range = [d for d in trading_days if start_date <= d <= end_date]
+        prev_date: Optional[date] = None
+
+        for trading_day in days_in_range:
+            # ── 步骤1：处理昨日跌停挂单 ──────────────────────────────────
+            for code in list(portfolio.positions.keys()):
+                pos = portfolio.positions[code]
+                if pos.status == "limit_down_pending":
+                    daily_bar = daily_bar_fn(code, trading_day)
+                    open_price = float(daily_bar["open"])
+                    record = portfolio.close_position(
+                        code, open_price, self._sell_cost, trading_day, "limit_down_exit"
+                    )
+                    trades.append(record)
+                    risk_state = self._update_risk_state(risk_state, record)
+
+            # ── 步骤2：递增 active 持仓 hold_days ────────────────────────
+            for code in list(portfolio.positions.keys()):
+                if portfolio.positions[code].status == "active":
+                    portfolio.increment_hold_days(code)
+
+            # ── 步骤3：获取当日信号 ───────────────────────────────────────
+            regime = market_regime_fn(trading_day)
+            passing_signals: List[SignalResult] = []
+
+            if regime != "PAUSED":
+                all_signals = signal_fn(trading_day)
+                if all_signals:
+                    signal_codes = [s.code for s in all_signals]
+                    passing_codes = intraday_filter_fn(signal_codes, trading_day)
+                    passing_set = set(passing_codes)
+                    passing_signals = [
+                        s for s in all_signals
+                        if s.code in passing_set and s.code not in portfolio.positions
+                    ]
+
+            # ── 步骤4：运行 ExitTracker ───────────────────────────────────
+            closing_prices: Dict[str, float] = {}
+            for code in list(portfolio.positions.keys()):
+                pos = portfolio.positions.get(code)
+                if pos is None or pos.status != "active":
+                    continue
+                try:
+                    min1, min5 = data_fn(code, trading_day)
+                    daily_bar = daily_bar_fn(code, trading_day)
+                    is_ld = bool(daily_bar.get("is_limit_down", False))
+                except Exception:
+                    continue
+
+                exit_event, new_peak, new_trailing = exit_tracker.simulate_day(
+                    pos, min1, min5, self._params, is_limit_down=is_ld
+                )
+
+                if exit_event is not None:
+                    record = portfolio.close_position(
+                        code, exit_event.exit_price, self._sell_cost,
+                        trading_day, exit_event.exit_reason
+                    )
+                    trades.append(record)
+                    risk_state = self._update_risk_state(risk_state, record)
+                else:
+                    new_status = "limit_down_pending" if is_ld else "active"
+                    portfolio.update_position_state(code, new_peak, new_trailing, new_status)
+                    if not min1.empty:
+                        closing_prices[code] = float(min1.iloc[-1]["close"])
+
+            # ── 步骤5：开仓 ──────────────────────────────────────────────
+            if passing_signals:
+                m4_portfolio = self._to_m4_portfolio(portfolio, closing_prices)
+                allowed, risk_ratio, _ = circuit_breaker.check(risk_state)
+                orders: List[SizedOrder] = position_sizer.compute(
+                    passing_signals, m4_portfolio, regime, allowed, risk_ratio
+                )
+                for order in orders:
+                    if order.code in portfolio.positions:
+                        continue
+                    raw_price = prev_close_fn(order.code, trading_day)
+                    try:
+                        portfolio.open_position(order, raw_price, self._buy_cost, trading_day)
+                    except ValueError:
+                        pass  # 仓位太小，跳过
+
+            # ── 步骤6：记录净值 ───────────────────────────────────────────
+            for code, pos in portfolio.positions.items():
+                if code not in closing_prices:
+                    closing_prices[code] = pos.buy_price
+            daily_nav_dict[trading_day] = portfolio.nav(closing_prices)
+
+            # 周/月边界重置 risk_state
+            risk_state = self._reset_risk_state_if_needed(risk_state, trading_day, prev_date)
+            prev_date = trading_day
+
+        # ── 生成 BacktestResult ───────────────────────────────────────────
+        if daily_nav_dict:
+            nav_series = pd.Series(daily_nav_dict) / self._initial_cash
+        else:
+            nav_series = pd.Series(dtype=float)
+
+        calc = MetricsCalculator()
+        metrics, by_signal = calc.compute(trades, nav_series)
+        return BacktestResult(trades=trades, daily_nav=nav_series, metrics=metrics, by_signal=by_signal)
+
+    # ── 内部辅助方法 ───────────────────────────────────────────────────────
+
+    def _update_risk_state(self, state: RiskState, record: TradeRecord) -> RiskState:
+        """更新连续亏损计数和周/月累计盈亏。保本计入亏损。"""
+        new_consecutive = state.consecutive_losses + 1 if record.pnl_ratio <= 0 else 0
+        return RiskState(
+            weekly_pnl_ratio=state.weekly_pnl_ratio + record.pnl_ratio,
+            monthly_pnl_ratio=state.monthly_pnl_ratio + record.pnl_ratio,
+            consecutive_losses=new_consecutive,
+        )
+
+    def _reset_risk_state_if_needed(
+        self, state: RiskState, today: date, prev_date: Optional[date]
+    ) -> RiskState:
+        """在周/月边界重置累计盈亏。"""
+        if prev_date is None:
+            return state
+        new_weekly = 0.0 if today.weekday() == 0 else state.weekly_pnl_ratio
+        new_monthly = 0.0 if today.month != prev_date.month else state.monthly_pnl_ratio
+        return RiskState(
+            weekly_pnl_ratio=new_weekly,
+            monthly_pnl_ratio=new_monthly,
+            consecutive_losses=state.consecutive_losses,
+        )
+
+    def _to_m4_portfolio(
+        self, portfolio: PortfolioState, current_prices: Dict[str, float]
+    ) -> Portfolio:
+        """将 PortfolioState 转换为 M4 的 Portfolio 快照。"""
+        positions = [
+            Position(
+                code=pos.code,
+                cost_price=pos.buy_price,
+                current_price=current_prices.get(pos.code, pos.buy_price),
+                quantity=pos.shares,
+                days_held=pos.hold_days,
+                signal_type=pos.signal_type,
+            )
+            for pos in portfolio.positions.values()
+        ]
+        return Portfolio(
+            net_value=portfolio.nav(current_prices),
+            positions=positions,
+        )
