@@ -68,6 +68,9 @@ class BacktestEngine:
         trades: List[TradeRecord] = []
         daily_nav_dict: Dict[date, float] = {}
 
+        if simple_exit_mode:
+            assert next_day_open_fn is not None, "next_day_open_fn required when simple_exit_mode=True"
+
         days_in_range = [d for d in trading_days if start_date <= d <= end_date]
         prev_date: Optional[date] = None
 
@@ -143,8 +146,9 @@ class BacktestEngine:
                         record.sell_day_open = record.sell_price
                         record.sell_day_high = float(bar["high"])
                         record.intraday_upside = (record.sell_day_high - record.sell_price) / record.sell_price
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        import warnings
+                        warnings.warn(f"机会成本字段回填失败 code={record.code} date={record.sell_date}: {e}")
 
             else:
                 # ── 原有 ExitTracker 逻辑（保持不变）────────────────────────

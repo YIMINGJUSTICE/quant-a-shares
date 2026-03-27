@@ -120,3 +120,50 @@ def test_simple_exit_mode_backfills_opportunity_cost(simple_params, trading_days
     expected_sell = 10.5 * (1 - 0.0013)
     expected_upside = (11.2 - expected_sell) / expected_sell
     assert abs(trade.intraday_upside - expected_upside) < 1e-6
+
+
+def test_simple_exit_mode_requires_next_day_open_fn(simple_params, trading_days):
+    """simple_exit_mode=True 时如未提供 next_day_open_fn 应报 AssertionError。"""
+    engine = BacktestEngine(simple_params)
+    with pytest.raises(AssertionError, match="next_day_open_fn required"):
+        engine.run(
+            start_date=date(2022, 1, 4),
+            end_date=date(2022, 1, 6),
+            trading_days=trading_days,
+            signal_fn=lambda d: [],
+            intraday_filter_fn=None,
+            market_regime_fn=None,
+            data_fn=None,
+            prev_close_fn=lambda c, d: 10.0,
+            daily_bar_fn=lambda c, d: pd.Series({"open": 10.0, "high": 10.5, "low": 9.8, "close": 10.2, "is_limit_down": False}),
+            simple_exit_mode=True,
+            next_day_open_fn=None,
+        )
+
+
+def test_simple_exit_mode_no_exit_on_buy_day(simple_params, trading_days):
+    """T日建仓（hold_days=0），当日不应出场；T+1 才出场。"""
+    engine = BacktestEngine(simple_params)
+
+    def signal_fn(d):
+        if d == date(2022, 1, 4):
+            return [SignalResult(code="sh.600000", signal_type="EOD", score=1.0, query_date=d)]
+        return []
+
+    result = engine.run(
+        start_date=date(2022, 1, 4),
+        end_date=date(2022, 1, 5),  # only 2 days
+        trading_days=[date(2022, 1, 4), date(2022, 1, 5)],
+        signal_fn=signal_fn,
+        intraday_filter_fn=None,
+        market_regime_fn=None,
+        data_fn=None,
+        prev_close_fn=lambda c, d: 10.0,
+        daily_bar_fn=lambda c, d: pd.Series({"open": 10.5, "high": 11.0, "low": 10.2, "close": 10.8, "is_limit_down": False}),
+        simple_exit_mode=True,
+        next_day_open_fn=lambda c, d: 10.5,
+    )
+
+    # Position opened on 2022-01-04, should exit on 2022-01-05
+    assert len(result.trades) == 1
+    assert result.trades[0].sell_date == date(2022, 1, 5)
