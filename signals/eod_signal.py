@@ -96,7 +96,10 @@ class EODSignal:
             return []
 
         # 条件8：振幅（小数单位）
-        today = today[(today["high"] - today["low"]) / today["preclose"].clip(lower=0.01) < self.AMPLITUDE_MAX]
+        today = today[today["preclose"] > 0]
+        if today.empty:
+            return []
+        today = today[(today["high"] - today["low"]) / today["preclose"] < self.AMPLITUDE_MAX]
         if today.empty:
             return []
 
@@ -169,20 +172,24 @@ class EODSignal:
         query_str: str,
     ) -> pd.DataFrame:
         """过滤 MA5 > MA10 > MA20 的股票。"""
-        hist_with_today = all_bars[all_bars["date"] <= query_str].copy()
+        hist_with_today = all_bars[all_bars["date"] <= query_str]
+        codes_in_today = set(today["code"].tolist())
+
+        # 按 code 分组，只处理当日候选股
+        grouped = (
+            hist_with_today[hist_with_today["code"].isin(codes_in_today)]
+            .sort_values("date")
+            .groupby("code")["close"]
+        )
+
         valid_codes = []
-        for _, row in today.iterrows():
-            code = row["code"]
-            code_bars = (
-                hist_with_today[hist_with_today["code"] == code]
-                .sort_values("date")["close"]
-                .tail(25)
-            )
-            if len(code_bars) < 20:
+        for code, prices in grouped:
+            tail = prices.tail(25).to_numpy()
+            if len(tail) < 20:
                 continue
-            ma5 = code_bars.tail(5).mean()
-            ma10 = code_bars.tail(10).mean()
-            ma20 = code_bars.tail(20).mean()
+            ma5 = tail[-5:].mean()
+            ma10 = tail[-10:].mean()
+            ma20 = tail[-20:].mean()
             if ma5 > ma10 > ma20:
                 valid_codes.append(code)
         return today[today["code"].isin(valid_codes)]
@@ -194,17 +201,18 @@ class EODSignal:
         query_str: str,
     ) -> pd.DataFrame:
         """过滤近20日有涨停记录的股票（不含当日）。"""
-        hist = all_bars[all_bars["date"] < query_str].copy()
+        hist = all_bars[all_bars["date"] < query_str]
+        codes_in_today = set(today["code"].tolist())
+
+        grouped = (
+            hist[hist["code"].isin(codes_in_today)]
+            .sort_values("date")
+            .groupby("code")["pctChg"]
+        )
+
         valid_codes = []
-        for _, row in today.iterrows():
-            code = row["code"]
-            recent = (
-                hist[hist["code"] == code]
-                .sort_values("date")
-                .tail(self.RECENT_WINDOW)
-            )
-            if recent.empty:
-                continue
-            if (recent["pctChg"] >= self.LIMIT_UP_THRESHOLD).any():
+        for code, pct_series in grouped:
+            recent = pct_series.tail(self.RECENT_WINDOW)
+            if (recent >= self.LIMIT_UP_THRESHOLD).any():
                 valid_codes.append(code)
         return today[today["code"].isin(valid_codes)]

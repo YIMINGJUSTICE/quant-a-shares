@@ -207,6 +207,18 @@ def test_market_cap_too_small(signal):
     assert len(results) == 0
 
 
+def test_market_cap_too_large(signal):
+    """市值 > 500亿 不产生信号（条件1上限）。"""
+    bars = _make_bars(30)
+    bars.loc[bars.index[-1], "volume"] = 2_000_000.0
+    # market_cap_b = amount * 100 / turn / 1e8 > 500
+    # amount = 3e12 → cap = 3e12 * 100 / 5 / 1e8 = 6000亿
+    bars.loc[bars.index[-1], "amount"] = 3_000_000_000_000.0
+    query_date = date(2022, 2, 14)
+    results = signal.compute(query_date, bars)
+    assert len(results) == 0
+
+
 def test_market_cap_b_recorded(signal):
     """market_cap_b 应正确计算并记录在 SignalResult.market_cap_b 中。"""
     bars = _make_bars(30)
