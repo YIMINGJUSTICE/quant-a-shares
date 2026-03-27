@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import warnings
 from datetime import date
 from pathlib import Path
 from typing import List
@@ -34,7 +35,7 @@ def _parse_daily_bars(rows: List[dict]) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     for col in _FLOAT_COLS:
         if col in df.columns:
-            df[col] = pd.to_numeric(df[col].apply(lambda x: "0" if x == "" else x), errors="coerce").fillna(0.0).astype(float)
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0.0).astype(float)
     return df
 
 
@@ -66,6 +67,8 @@ class BaoFetcher:
         bs.login()
         try:
             rs = bs.query_stock_basic(type_="1", industry="")
+            if rs.error_code != "0":
+                raise RuntimeError(f"BaoStock 请求失败: {rs.error_msg} (code={rs.error_code})")
             df = rs.get_data()
         finally:
             bs.logout()
@@ -96,6 +99,8 @@ class BaoFetcher:
                 end_date=end,
                 frequency="d",
             )
+            if rs.error_code != "0":
+                raise RuntimeError(f"BaoStock 请求失败: {rs.error_msg} (code={rs.error_code})")
             df = rs.get_data()
         finally:
             bs.logout()
@@ -122,7 +127,7 @@ class BaoFetcher:
             DataFrame，列：date(str), code, open, high, low, close, preclose,
                          pctChg(%), turn(%), volume, amount(元), tradestatus, isST
         """
-        codes_hash = hashlib.md5(",".join(sorted(codes)).encode()).hexdigest()[:8]
+        codes_hash = hashlib.md5(",".join(sorted(codes)).encode()).hexdigest()
         cache_path = self._cache_dir / f"bao_{start}_{end}_{codes_hash}.parquet"
         if cache_path.exists():
             return pd.read_parquet(cache_path)
@@ -143,6 +148,12 @@ class BaoFetcher:
                     frequency="d",
                     adjustflag="3",
                 )
+                if rs.error_code != "0":
+                    warnings.warn(
+                        f"BaoStock 请求失败，跳过 {code}: {rs.error_msg} (code={rs.error_code})",
+                        stacklevel=2,
+                    )
+                    continue
                 df_code = rs.get_data()
                 if df_code is not None and not df_code.empty:
                     all_rows.extend(df_code.to_dict("records"))

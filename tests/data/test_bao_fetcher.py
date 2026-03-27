@@ -68,6 +68,9 @@ def test_get_all_a_shares_filters_bj(tmp_fetcher, monkeypatch):
     ]
 
     class MockResult:
+        error_code = "0"
+        error_msg = ""
+
         def get_data(self):
             return pd.DataFrame(mock_rows)
 
@@ -89,6 +92,9 @@ def test_get_daily_bars_uses_cache(tmp_fetcher, raw_baostock_rows, monkeypatch):
     call_count = {"n": 0}
 
     class MockResult:
+        error_code = "0"
+        error_msg = ""
+
         def get_data(self):
             call_count["n"] += 1
             return pd.DataFrame(raw_baostock_rows)
@@ -113,7 +119,7 @@ def test_get_daily_bars_empty_codes(tmp_fetcher, monkeypatch):
     monkeypatch.setattr(bs, "login", lambda: None)
     monkeypatch.setattr(bs, "logout", lambda: None)
     monkeypatch.setattr(bs, "query_history_k_data_plus",
-                        lambda *a, **kw: type("R", (), {"get_data": lambda s: pd.DataFrame()})())
+                        lambda *a, **kw: type("R", (), {"error_code": "0", "error_msg": "", "get_data": lambda s: pd.DataFrame()})())
 
     df = tmp_fetcher.get_daily_bars([], "2022-01-01", "2022-12-31")
     assert isinstance(df, pd.DataFrame)
