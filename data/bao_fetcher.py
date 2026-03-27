@@ -53,12 +53,12 @@ class BaoFetcher:
         self._cache_dir = Path(cache_dir)
         self._cache_dir.mkdir(parents=True, exist_ok=True)
 
-    def get_all_a_shares(self, date_str: str) -> List[str]:
+    def get_all_a_shares(self, date: str) -> List[str]:
         """
         返回该日期全部A股代码（仅沪深，过滤北交所 bj. 前缀）。
         使用简单日期缓存，同一天重复调用只拉一次网络。
         """
-        cache_path = self._cache_dir / f"universe_{date_str}.json"
+        cache_path = self._cache_dir / f"universe_{date}.json"
         if cache_path.exists():
             return json.loads(cache_path.read_text())
 

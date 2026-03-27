@@ -100,6 +100,7 @@ def test_get_daily_bars_uses_cache(tmp_fetcher, raw_baostock_rows, monkeypatch):
     codes = ["sh.600000", "sz.000001"]
     df1 = tmp_fetcher.get_daily_bars(codes, "2022-01-04", "2022-01-04")
     count_after_first = call_count["n"]
+    assert count_after_first > 0, "网络调用应至少执行一次（首次拉取）"
     df2 = tmp_fetcher.get_daily_bars(codes, "2022-01-04", "2022-01-04")
     assert call_count["n"] == count_after_first
     assert len(df1) == len(df2)
