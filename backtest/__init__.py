@@ -44,6 +44,11 @@ class TradeRecord:
     sell_price: float          # 含卖出成本（已扣除）
     exit_reason: str           # "trailing"/"stop_loss"/"hard_exit"/"limit_down_exit"
     pnl_ratio: float           # (sell_price - buy_price) / buy_price
+    # 机会成本追踪字段（simple_exit_mode 日末回填，其他模式保持 0.0）
+    sell_day_open: float = 0.0   # = sell_price（引擎日末显式赋值）
+    sell_day_high: float = 0.0   # T+1 当日最高价
+    intraday_upside: float = 0.0 # (sell_day_high - sell_price) / sell_price
+    market_cap_b: float = 0.0    # 买入时流通市值（亿元）
 
 
 @dataclass
