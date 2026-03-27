@@ -41,11 +41,13 @@ class BacktestEngine:
         end_date: date,
         trading_days: List[date],
         signal_fn: Callable[[date], List[SignalResult]],
-        intraday_filter_fn: Callable[[List[str], date], List[str]],
-        market_regime_fn: Callable[[date], str],
-        data_fn: Callable[[str, date], Tuple[pd.DataFrame, pd.DataFrame]],
+        intraday_filter_fn: Optional[Callable[[List[str], date], List[str]]],
+        market_regime_fn: Optional[Callable[[date], str]],
+        data_fn: Optional[Callable[[str, date], Tuple[pd.DataFrame, pd.DataFrame]]],
         prev_close_fn: Callable[[str, date], float],
         daily_bar_fn: Callable[[str, date], pd.Series],
+        simple_exit_mode: bool = False,
+        next_day_open_fn: Optional[Callable[[str, date], float]] = None,
     ) -> BacktestResult:
         """
         逐日驱动回测。
@@ -88,57 +90,112 @@ class BacktestEngine:
                     portfolio.increment_hold_days(code)
 
             # ── 步骤3：获取当日信号 ───────────────────────────────────────
-            regime = market_regime_fn(trading_day)
-            passing_signals: List[SignalResult] = []
+            if simple_exit_mode:
+                passing_signals = [
+                    s for s in signal_fn(trading_day)
+                    if s.code not in portfolio.positions
+                ]
+            else:
+                assert market_regime_fn is not None, "market_regime_fn required when simple_exit_mode=False"
+                assert intraday_filter_fn is not None, "intraday_filter_fn required when simple_exit_mode=False"
+                assert data_fn is not None, "data_fn required when simple_exit_mode=False"
+                regime = market_regime_fn(trading_day)
+                passing_signals: List[SignalResult] = []
+                if regime != "PAUSED":
+                    all_signals = signal_fn(trading_day)
+                    if all_signals:
+                        signal_codes = [s.code for s in all_signals]
+                        passing_codes = intraday_filter_fn(signal_codes, trading_day)
+                        passing_set = set(passing_codes)
+                        passing_signals = [
+                            s for s in all_signals
+                            if s.code in passing_set and s.code not in portfolio.positions
+                        ]
 
-            if regime != "PAUSED":
-                all_signals = signal_fn(trading_day)
-                if all_signals:
-                    signal_codes = [s.code for s in all_signals]
-                    passing_codes = intraday_filter_fn(signal_codes, trading_day)
-                    passing_set = set(passing_codes)
-                    passing_signals = [
-                        s for s in all_signals
-                        if s.code in passing_set and s.code not in portfolio.positions
-                    ]
-
-            # ── 步骤4：运行 ExitTracker ───────────────────────────────────
+            # ── 步骤4：出场逻辑 ────────────────────────────────────────────────
             closing_prices: Dict[str, float] = {}
-            for code in list(portfolio.positions.keys()):
-                pos = portfolio.positions.get(code)
-                if pos is None or pos.status != "active":
-                    continue
-                try:
-                    min1, min5 = data_fn(code, trading_day)
-                    daily_bar = daily_bar_fn(code, trading_day)
-                    is_ld = bool(daily_bar.get("is_limit_down", False))
-                except Exception:
-                    continue
+            today_closed_trades: List[TradeRecord] = []
 
-                exit_event, new_peak, new_trailing = exit_tracker.simulate_day(
-                    pos, min1, min5, self._params, is_limit_down=is_ld
-                )
+            if simple_exit_mode:
+                for code in list(portfolio.positions.keys()):
+                    pos = portfolio.positions.get(code)
+                    if pos is None:
+                        continue
+                    if pos.hold_days >= 1:
+                        open_price = next_day_open_fn(code, trading_day)
+                        record = portfolio.close_position(
+                            code, open_price, self._sell_cost, trading_day, "next_open_exit"
+                        )
+                        trades.append(record)
+                        today_closed_trades.append(record)
+                        risk_state = self._update_risk_state(risk_state, record)
+                    else:
+                        try:
+                            bar = daily_bar_fn(code, trading_day)
+                            closing_prices[code] = float(bar["close"])
+                        except Exception:
+                            closing_prices[code] = portfolio.positions[code].buy_price
 
-                if exit_event is not None:
-                    record = portfolio.close_position(
-                        code, exit_event.exit_price, self._sell_cost,
-                        trading_day, exit_event.exit_reason
+                # 日末回填机会成本字段
+                for record in today_closed_trades:
+                    try:
+                        bar = daily_bar_fn(record.code, record.sell_date)
+                        record.sell_day_open = record.sell_price
+                        record.sell_day_high = float(bar["high"])
+                        record.intraday_upside = (record.sell_day_high - record.sell_price) / record.sell_price
+                    except Exception:
+                        pass
+
+            else:
+                # ── 原有 ExitTracker 逻辑（保持不变）────────────────────────
+                for code in list(portfolio.positions.keys()):
+                    pos = portfolio.positions.get(code)
+                    if pos is None or pos.status != "active":
+                        continue
+                    try:
+                        min1, min5 = data_fn(code, trading_day)
+                        daily_bar = daily_bar_fn(code, trading_day)
+                        is_ld = bool(daily_bar.get("is_limit_down", False))
+                    except Exception:
+                        continue
+
+                    exit_event, new_peak, new_trailing = exit_tracker.simulate_day(
+                        pos, min1, min5, self._params, is_limit_down=is_ld
                     )
-                    trades.append(record)
-                    risk_state = self._update_risk_state(risk_state, record)
-                else:
-                    new_status = "limit_down_pending" if is_ld else "active"
-                    portfolio.update_position_state(code, new_peak, new_trailing, new_status)
-                    if not min1.empty:
-                        closing_prices[code] = float(min1.iloc[-1]["close"])
+
+                    if exit_event is not None:
+                        record = portfolio.close_position(
+                            code, exit_event.exit_price, self._sell_cost,
+                            trading_day, exit_event.exit_reason
+                        )
+                        trades.append(record)
+                        risk_state = self._update_risk_state(risk_state, record)
+                    else:
+                        new_status = "limit_down_pending" if is_ld else "active"
+                        portfolio.update_position_state(code, new_peak, new_trailing, new_status)
+                        if not min1.empty:
+                            closing_prices[code] = float(min1.iloc[-1]["close"])
 
             # ── 步骤5：开仓 ──────────────────────────────────────────────
             if passing_signals:
-                m4_portfolio = self._to_m4_portfolio(portfolio, closing_prices)
-                allowed, risk_ratio, _ = circuit_breaker.check(risk_state)
-                orders: List[SizedOrder] = position_sizer.compute(
-                    passing_signals, m4_portfolio, regime, allowed, risk_ratio
-                )
+                if simple_exit_mode:
+                    size_yuan = portfolio.nav(closing_prices) * 0.10
+                    orders: List[SizedOrder] = []
+                    for sig in passing_signals:
+                        if sig.code not in portfolio.positions:
+                            orders.append(SizedOrder(
+                                code=sig.code,
+                                signal_type=sig.signal_type,
+                                score=sig.score,
+                                size_yuan=size_yuan,
+                            ))
+                else:
+                    m4_portfolio = self._to_m4_portfolio(portfolio, closing_prices)
+                    allowed, risk_ratio, _ = circuit_breaker.check(risk_state)
+                    orders = position_sizer.compute(
+                        passing_signals, m4_portfolio, regime, allowed, risk_ratio
+                    )
+
                 for order in orders:
                     if order.code in portfolio.positions:
                         continue
