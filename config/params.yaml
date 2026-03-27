@@ -1,90 +1,38 @@
-# 数据层
+# config/params.yaml — 量化策略全局参数配置（单一真相来源）
+
+# 数据源与缓存
 data:
-  cache_dir: ".cache"
-  daily_bar_fq: "post"
-  minute_bar_fq: "post"
-
-# 标的池
-universe:
+  cache_dir: "cache"
   index_symbols:
-    - "000300.XSHG"
-    - "000905.XSHG"
-  min_daily_turnover: 100000000
+    - "000300.XSHG"   # 沪深300
+    - "000905.XSHG"   # 中证500
+  benchmark_symbol: "000300.XSHG"   # 市场环境基准指数
+  min_daily_turnover: 1.0e8          # 最小日均成交额（元）
 
-# 市场环境（M2计划使用）
-market_regime:
-  benchmark: "000300.XSHG"
-  trend_ma_period: 120
-  momentum_period: 10
-  volatility_period: 20
-  trend_neutral_band: 0.03
-  momentum_bear_threshold: -0.07
-  momentum_normal_threshold: -0.03
-  volatility_low: 0.15
-  volatility_high: 0.25
-  recovery_reduced_days: 3
-  recovery_normal_days: 5
+# 市场环境过滤（M2）
+market:
+  recovery_reduced_days: 3    # 恢复到REDUCED所需连续天数
+  recovery_normal_days: 5     # 恢复到NORMAL所需连续天数
 
-# 风控（M4计划使用）
-risk:
-  single_trade_risk_pct: 0.01
-  stop_loss_pct: 0.03
-  take_profit_activation: 0.01
-  trailing_stop_pct: 0.005
-  trailing_stop_ma_period: 5
-  trailing_stop_volume_period: 10
-  max_positions: 5
-  max_portfolio_exposure: 0.70
-  max_single_position: 0.20
-  max_holding_days: 3
-  weekly_drawdown_limit: 0.05
-  monthly_drawdown_limit: 0.10
-  consecutive_loss_reduce: 3
-  consecutive_loss_pause: 5
-  consecutive_loss_alert: 8
-
-# 信号参数（M3计划使用）
-signal_a:
-  min_drop_pct: -0.03
-  max_drop_pct: -0.08
-  volume_ratio_threshold: 0.80
-  close_position_threshold: 0.30
-  recent_trend_min: -0.10
-  score_weights: [0.5, 0.3, 0.2]
-
-signal_b:
-  ma_period: 20
-  trend_confirm_period: 60
-  volume_ratio_threshold: 1.20
-  min_gap_days: 10
-  score_weights: [0.4, 0.3, 0.3]
-
-signal_c:
-  momentum_period: 20
-  momentum_top_pct: 0.20
-  pullback_min: -0.02
-  pullback_max: -0.06
-  max_drawdown: 0.15
-  score_weights: [0.4, 0.35, 0.25]
-
-# 盘面过滤
-intraday_filter:
-  morning_volume_lookback: 5
-  vwap_band: 0.005
-  min_rebound_pct: 0.003
-  afternoon_cutoff: "14:00"
-  entry_start: "14:45"
-  entry_end: "14:55"
-
-# 追踪止盈
+# 出场参数（M5 ExitTracker）
 exit:
-  trailing_activation: 0.01
-  trailing_stop_pct: 0.005
-  ma5_period: 5
-  volume_lookback: 5
-  volume_confirm_ratio: 1.0
+  trailing_activation: 0.01   # 追踪止盈激活线：持仓盈利超过1%后激活
+  trailing_stop_pct: 0.005    # 峰值回落超过0.5%触发
+  volume_lookback: 5          # 放量确认：回溯多少根1分钟bar
+  volume_confirm_ratio: 1.0   # 当前量须 > 均量 × 此倍数
 
+# 风控参数（M4 / M5）
+risk:
+  stop_loss_pct: 0.03        # 单笔止损幅度 -3%
+  max_holding_days: 3        # 最大持仓天数（第3日14:55兜底清仓）
+
+# 回测参数（M5 BacktestEngine）
 backtest:
-  initial_cash: 1000000        # 初始资金（元）
-  buy_cost_rate: 0.0013        # 买入成本：佣金0.03% + 滑点0.10%
-  sell_cost_rate: 0.0023       # 卖出成本：佣金0.03% + 印花税0.10% + 滑点0.10%
+  initial_cash: 1000000      # 初始资金（元）
+  buy_cost_rate: 0.0013      # 买入综合成本率（佣金0.03% + 滑点0.10%）
+  sell_cost_rate: 0.0023     # 卖出综合成本率（佣金0.03% + 印花税0.10% + 滑点0.10%）
+
+# M6 runner 参数
+runner:
+  signal_lookback_days: 85   # 信号计算所需日线历史天数（Signal C 需要MA60+缓冲）
+  intraday_hist_days: 5      # 盘面过滤历史均量所需天数
