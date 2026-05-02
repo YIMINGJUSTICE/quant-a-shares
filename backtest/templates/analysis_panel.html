@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>策略分析面板 · {{ strategy_name }}</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  background: #0d0d0d;
+  color: #e8d5b8;
+  padding: 40px 32px 60px;
+  min-width: 860px;
+}
+
+/* ── 顶部标题区 ── */
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 28px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #2a2217;
+}
+.panel-meta {}
+.panel-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  color: #c2773a;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.panel-title {
+  font-size: 26px;
+  font-weight: 900;
+  color: #fff8f0;
+  margin-bottom: 6px;
+}
+.panel-conditions {
+  font-size: 13px;
+  color: #78624a;
+  line-height: 1.6;
+}
+.verdict-badge {
+  font-size: 13px;
+  font-weight: 800;
+  padding: 8px 18px;
+  border-radius: 100px;
+  white-space: nowrap;
+}
+.verdict-badge.fail { background: #3d1212; color: #f87171; border: 1px solid #7f1d1d; }
+.verdict-badge.pass { background: #0f2e1a; color: #4ade80; border: 1px solid #14532d; }
+
+/* ── 三段对比区 ── */
+.section-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #c2773a;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+.years-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+.year-panel {
+  background: #171209;
+  border: 1px solid #2a2217;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.year-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #2a2217;
+}
+.year-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #c2773a;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.year-wr {
+  font-size: 11px;
+  color: #78624a;
+}
+.year-annual {
+  font-size: 28px;
+  font-weight: 900;
+  padding: 10px 16px 4px;
+  line-height: 1;
+}
+.year-annual.bad { color: #f87171; }
+.year-annual.ok { color: #4ade80; }
+.year-chart-wrap {
+  padding: 8px 12px 12px;
+  height: 100px;
+}
+
+/* ── 综合指标 ── */
+.metrics-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 28px;
+}
+.metric-card {
+  background: #171209;
+  border: 1px solid #2a2217;
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+.metric-card-label {
+  font-size: 10px;
+  color: #78624a;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.metric-card-value {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+}
+.metric-card-value.bad { color: #f87171; }
+.metric-card-value.ok  { color: #4ade80; }
+.metric-card-value.neutral { color: #f97316; }
+.metric-card-sub {
+  font-size: 10px;
+  color: #4a3a28;
+  margin-top: 4px;
+}
+
+/* ── 分割线 ── */
+.divider {
+  height: 1px;
+  background: #2a2217;
+  margin: 24px 0;
+}
+
+/* ── 底部说明 ── */
+.panel-footer {
+  font-size: 11px;
+  color: #4a3a28;
+  line-height: 1.8;
+  text-align: center;
+  padding-top: 20px;
+  border-top: 1px solid #2a2217;
+}
+</style>
+</head>
+<body>
+
+<div class="panel-header">
+  <div class="panel-meta">
+    <div class="panel-eyebrow">量化验证室 · 策略分析面板 · 第 {{ issue_num }} 期</div>
+    <div class="panel-title">{{ strategy_name }}</div>
+    <div class="panel-conditions">{{ strategy_conditions }}</div>
+  </div>
+  <div class="verdict-badge {% if passed %}pass{% else %}fail{% endif %}">
+    {% if passed %}验证通过 ✓{% else %}验证未通过 ✗{% endif %}
+  </div>
+</div>
+
+<!-- 三段独立回测 -->
+<div class="section-label">三段独立回测（2022 训练 / 2023 验证 / 2024 测试）</div>
+<div class="years-grid">
+
+  <div class="year-panel">
+    <div class="year-panel-header">
+      <span class="year-tag">{{ year_1_label }}</span>
+      <span class="year-wr">胜率 {{ year_1_wr }}</span>
+    </div>
+    <div class="year-annual {% if year_1_bad %}bad{% else %}ok{% endif %}">{{ year_1_annual }}</div>
+    <div class="year-chart-wrap">
+      <canvas id="chart1"></canvas>
+    </div>
+  </div>
+
+  <div class="year-panel">
+    <div class="year-panel-header">
+      <span class="year-tag">{{ year_2_label }}</span>
+      <span class="year-wr">胜率 {{ year_2_wr }}</span>
+    </div>
+    <div class="year-annual {% if year_2_bad %}bad{% else %}ok{% endif %}">{{ year_2_annual }}</div>
+    <div class="year-chart-wrap">
+      <canvas id="chart2"></canvas>
+    </div>
+  </div>
+
+  <div class="year-panel">
+    <div class="year-panel-header">
+      <span class="year-tag">{{ year_3_label }}</span>
+      <span class="year-wr">胜率 {{ year_3_wr }}</span>
+    </div>
+    <div class="year-annual {% if year_3_bad %}bad{% else %}ok{% endif %}">{{ year_3_annual }}</div>
+    <div class="year-chart-wrap">
+      <canvas id="chart3"></canvas>
+    </div>
+  </div>
+
+</div>
+
+<!-- 综合指标（测试集） -->
+<div class="section-label">综合指标（2024 测试集）</div>
+<div class="metrics-row">
+  <div class="metric-card">
+    <div class="metric-card-label">胜率</div>
+    <div class="metric-card-value {% if is_bad_wr %}bad{% else %}ok{% endif %}">{{ avg_win_rate }}</div>
+    <div class="metric-card-sub">50% 以上为正期望</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-card-label">最大回撤</div>
+    <div class="metric-card-value {% if is_bad_dd %}bad{% else %}ok{% endif %}">{{ max_drawdown }}</div>
+    <div class="metric-card-sub">-10% 以下为高风险</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-card-label">夏普比率</div>
+    <div class="metric-card-value {% if is_bad_sharpe %}bad{% else %}ok{% endif %}">{{ sharpe }}</div>
+    <div class="metric-card-sub">正值为风险调整后盈利</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-card-label">年交易次数</div>
+    <div class="metric-card-value neutral">{{ trades_per_year }}</div>
+    <div class="metric-card-sub">交易频率参考</div>
+  </div>
+</div>
+
+<div class="panel-footer">
+  数据来源：BaoStock 全量A股 · {{ data_source }}<br>
+  标的范围：{{ universe }}<br>
+  回测参数：T+1 买入 · 万五双向手续费 · 单笔仓位 10% · 最多同时持仓 10 只
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+function makeChart(id, navData, navLabels, color) {
+  if (!navData || navData.length === 0) return;
+  const ctx = document.getElementById(id).getContext("2d");
+  const fillColor = color === "#4ade80"
+    ? "rgba(74,222,128,0.10)"
+    : "rgba(248,113,113,0.10)";
+  new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: navLabels,
+      datasets: [{
+        data: navData,
+        borderColor: color,
+        backgroundColor: fillColor,
+        borderWidth: 1.5,
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: {
+        x: {
+          display: true,
+          ticks: { color: "#4a3a28", font: { size: 9 }, maxRotation: 0 },
+          grid: { color: "rgba(42,34,23,0.8)" },
+          border: { display: false }
+        },
+        y: {
+          display: true,
+          ticks: { color: "#4a3a28", font: { size: 9 }, callback: v => v.toFixed(2) },
+          grid: { color: "rgba(42,34,23,0.8)" },
+          border: { display: false }
+        }
+      }
+    }
+  });
+}
+
+const c1 = {% if year_1_bad %}"#f87171"{% else %}"#4ade80"{% endif %};
+const c2 = {% if year_2_bad %}"#f87171"{% else %}"#4ade80"{% endif %};
+const c3 = {% if year_3_bad %}"#f87171"{% else %}"#4ade80"{% endif %};
+
+makeChart("chart1", {{ year_1_nav_data }}, {{ year_1_nav_labels }}, c1);
+makeChart("chart2", {{ year_2_nav_data }}, {{ year_2_nav_labels }}, c2);
+makeChart("chart3", {{ year_3_nav_data }}, {{ year_3_nav_labels }}, c3);
+</script>
+</body>
+</html>

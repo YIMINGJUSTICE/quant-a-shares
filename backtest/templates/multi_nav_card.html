@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+               "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+.card {
+  width: 390px; height: 520px;
+  background: #FFFFFF; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.top-bar { height: 4px; background: #FF6500; flex-shrink: 0; }
+.body {
+  flex: 1; display: flex; flex-direction: column;
+  padding: 14px 20px 0; overflow: hidden; min-height: 0;
+}
+.meta-row {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 8px;
+}
+.signal-tag {
+  font-size: 9px; font-weight: 700; color: #FF6500;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  background: #FFF3EC; border-radius: 4px; padding: 2px 7px;
+}
+.issue-badge {
+  font-size: 9px; font-weight: 700; color: #AEAEB2;
+  border: 1.5px solid #E5E5EA; border-radius: 20px; padding: 2px 8px;
+}
+.card-title {
+  font-size: 18px; font-weight: 900; color: #1D1D1F;
+  letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 3px;
+}
+.card-subtitle {
+  font-size: 9px; font-weight: 400; color: #AEAEB2;
+  letter-spacing: 0.03em; margin-bottom: 8px;
+}
+
+/* 图例行 */
+.legend-row {
+  display: flex; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 6px; flex-shrink: 0;
+  background: #F8F8FA; border-radius: 8px; padding: 6px 10px;
+}
+.legend-item { display: flex; align-items: center; gap: 5px; }
+.legend-line { width: 18px; height: 3px; border-radius: 2px; }
+.legend-label { font-size: 10px; font-weight: 600; color: #3D3D3F; }
+.legend-final {
+  font-size: 10px; font-weight: 800; margin-left: 1px;
+}
+
+/* 图表区 */
+.chart-wrap {
+  flex: 1; min-height: 0; position: relative;
+}
+
+/* 底部 */
+.card-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 7px 20px 11px; border-top: 1px solid #F2F2F2; flex-shrink: 0;
+}
+.footer-hint { font-size: 9px; font-weight: 500; color: #AEAEB2; }
+.footer-brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="meta-row">
+      <div class="signal-tag">持仓时间对比</div>
+      <div class="issue-badge">第 {{ issue_num }} 期</div>
+    </div>
+    <div class="card-title">{{ card_title }}</div>
+    <div class="card-subtitle">{{ card_subtitle }}</div>
+
+    <div class="legend-row" id="mnLegendRow"></div>
+
+    <div class="chart-wrap">
+      <canvas id="mnNavChart"></canvas>
+    </div>
+
+  </div>
+  <div class="card-footer">
+    <div class="footer-hint">零成本 · 仅看信号预测力</div>
+    <div class="footer-brand">量化验证室</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  const series     = {{ series_json }};
+  const labels     = {{ labels_json }};
+  const yearBreaks = {{ year_breaks_json }};
+
+  // 图例
+  const legendHtml = series.map(s => {
+    const cls = parseFloat(s.final) >= 0 ? "color:#30D158" : "color:#FF3B30";
+    return `<div class="legend-item">
+      <div class="legend-line" style="background:${s.color}"></div>
+      <span class="legend-label">${s.label}</span>
+      <span class="legend-final" style="${cls}">${s.final}</span>
+    </div>`;
+  }).join("");
+  document.getElementById("mnLegendRow").innerHTML = legendHtml;
+
+  // 年份背景色插件
+  const yearBandPlugin = {
+    id: "yearBands",
+    beforeDatasetsDraw(chart) {
+      const { ctx, chartArea, scales } = chart;
+      yearBreaks.forEach(band => {
+        const x1 = scales.x.getPixelForValue(band.start);
+        const x2 = scales.x.getPixelForValue(band.end);
+        ctx.save();
+        ctx.fillStyle = band.color;
+        ctx.fillRect(x1, chartArea.top, x2 - x1, chartArea.bottom - chartArea.top);
+        // 年份标签
+        ctx.fillStyle = "rgba(0,0,0,0.18)";
+        ctx.font = "bold 9px 'SF Pro Display','Inter',sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(band.label + "年", (x1 + x2) / 2, chartArea.top + 3);
+        ctx.restore();
+      });
+    }
+  };
+
+  // 零线插件
+  const zeroLinePlugin = {
+    id: "zeroLine",
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea, scales } = chart;
+      const y0 = scales.y.getPixelForValue(0);
+      if (y0 < chartArea.top || y0 > chartArea.bottom) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(chartArea.left, y0);
+      ctx.lineTo(chartArea.right, y0);
+      ctx.strokeStyle = "rgba(0,0,0,0.15)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  const colors = ["#FF6500", "#5E5CE6", "#30D158", "#FF9F0A"];
+
+  new Chart(document.getElementById("mnNavChart"), {
+    type: "line",
+    plugins: [yearBandPlugin, zeroLinePlugin],
+    data: {
+      labels,
+      datasets: series.map((s, i) => ({
+        data: s.data,
+        borderColor: s.color || colors[i],
+        borderWidth: 1.6,
+        fill: false,
+        tension: 0.2,
+        pointRadius: 0,
+      })),
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: {
+        x: {
+          ticks: {
+            color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+            autoSkip: false,
+            callback: (val, i) => labels[i] || null,
+          },
+          grid: { color: "rgba(0,0,0,0.03)" },
+          border: { display: false },
+        },
+        y: {
+          ticks: {
+            color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 5,
+            callback: v => (v >= 0 ? "+" : "") + v.toFixed(0) + "%",
+          },
+          grid: { color: "rgba(0,0,0,0.04)" },
+          border: { display: false },
+        },
+      },
+    },
+  });
+})();
+</script>
+</body>
+</html>

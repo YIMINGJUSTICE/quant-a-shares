@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+               "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+.card {
+  width: 390px;
+  height: 520px;
+  background: #FFFFFF;
+  border-radius: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.top-bar {
+  height: 4px;
+  background: #FF6500;
+  flex-shrink: 0;
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 26px 28px 24px;
+}
+
+/* meta 行 */
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0;
+}
+.brand {
+  font-size: 11px;
+  font-weight: 800;
+  color: #E85D00;
+  letter-spacing: 0.05em;
+}
+.issue-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: #E85D00;
+  background: #FFF4EC;
+  border: 1px solid #FFD4B0;
+  border-radius: 100px;
+  padding: 3px 11px;
+}
+
+/* 钩子区 */
+.hook-block {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 20px 0 16px;
+}
+
+.hook-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  color: #AEAEB2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+
+/* 大钩子文字：每行单独一个 div，允许个别行用 .accent 变橙色 */
+.hook-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 20px;
+}
+.hook-line {
+  font-size: 44px;
+  font-weight: 900;
+  color: #1D1D1F;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+.hook-line.accent {
+  color: #FF6500;
+}
+.hook-line.sm {
+  font-size: 32px;
+}
+
+/* 一句话背景/上下文 */
+.hook-context {
+  font-size: 13px;
+  font-weight: 400;
+  color: #8E8E93;
+  line-height: 1.6;
+  max-width: 300px;
+}
+
+/* 底栏 */
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 16px;
+  border-top: 1px solid #F2F2F7;
+  flex-shrink: 0;
+}
+.footer-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: #C7C7CC;
+  letter-spacing: 0.04em;
+}
+.swipe-hint {
+  font-size: 12px;
+  font-weight: 700;
+  color: #E85D00;
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="meta-row">
+      <span class="brand">量化验证室</span>
+      <span class="issue-tag">第 {{ issue_num }} 期</span>
+    </div>
+
+    <div class="hook-block">
+      <div class="hook-eyebrow">策略实测 · 数据说话</div>
+
+      <div class="hook-lines">
+        {% for line in cover_hook_lines %}
+        <div class="hook-line{% if line.accent %} accent{% endif %}{% if line.sm %} sm{% endif %}">
+          {{ line.text }}
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="hook-context">{{ cover_context }}</div>
+    </div>
+
+    <div class="card-footer">
+      <span class="footer-badge">3年 · 全量A股 · 2022–2024</span>
+      <span class="swipe-hint">滑动查看结果 →</span>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

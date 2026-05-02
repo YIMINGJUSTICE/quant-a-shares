@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M6 冒烟测试 2025-06-01~2025-12-22 [fast-exit]</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+          background: #0f1117; color: #e0e0e0; padding: 24px; }
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 20px; color: #fff; }
+  h2 { font-size: 15px; font-weight: 600; color: #aaa; margin: 28px 0 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+
+  /* 指标卡片 */
+  .cards { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+  .card { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 10px;
+           padding: 16px 20px; min-width: 130px; flex: 1; }
+  .card-label { font-size: 12px; color: #888; margin-bottom: 6px; }
+  .card-value { font-size: 22px; font-weight: 700; color: #fff; }
+  .card-value.good { color: #4ade80; }
+  .card-value.bad  { color: #f87171; }
+
+  /* 图表区 */
+  .chart-wrap { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 10px;
+                 padding: 20px; margin-bottom: 16px; }
+  canvas { max-height: 280px; }
+
+  /* 信号分组 */
+  .signal-table { width: auto; border-collapse: collapse; font-size: 13px; }
+  .signal-table th, .signal-table td { padding: 8px 16px; text-align: center; }
+  .signal-table th { color: #888; font-weight: 500; }
+  .signal-table td:first-child { font-weight: 600; color: #60a5fa; }
+
+  /* 交易记录表 */
+  .trade-section { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 10px; padding: 20px; overflow-x: auto; }
+  table.trades { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.trades th { color: #888; font-weight: 500; padding: 8px 10px; border-bottom: 1px solid #2a2d3a; text-align: left; }
+  table.trades td { padding: 8px 10px; border-bottom: 1px solid #1e2130; }
+  table.trades tr:last-child td { border-bottom: none; }
+  table.trades tr.win  { }
+  table.trades tr.loss { opacity: 0.75; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pnl-pos { color: #4ade80; font-weight: 600; }
+  .pnl-neg { color: #f87171; font-weight: 600; }
+
+  .section-wrap { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<h1>📊 M6 冒烟测试 2025-06-01~2025-12-22 [fast-exit]</h1>
+
+<h2>核心指标</h2>
+<div class="cards">
+<div class="card"><div class="card-label">总交易笔数</div><div class="card-value ">17</div></div>
+<div class="card"><div class="card-label">胜率</div><div class="card-value bad">23.5%</div></div>
+<div class="card"><div class="card-label">年化收益</div><div class="card-value bad">-12.4%</div></div>
+<div class="card"><div class="card-label">最大回撤</div><div class="card-value good">7.0%</div></div>
+<div class="card"><div class="card-label">夏普比率</div><div class="card-value bad">-3.90</div></div>
+<div class="card"><div class="card-label">盈亏比</div><div class="card-value good">0.326</div></div>
+</div>
+
+<h2>净值曲线 &amp; 回撤</h2>
+<div class="chart-wrap">
+  <canvas id="navChart"></canvas>
+</div>
+<div class="chart-wrap">
+  <canvas id="ddChart"></canvas>
+</div>
+
+<h2>按信号类型</h2>
+<div class="section-wrap">
+<table class="signal-table">
+  <thead><tr><th>信号</th><th>笔数</th><th>胜率</th><th>平均盈亏</th></tr></thead>
+  <tbody><tr><td>A</td><td>4</td><td>25.0%</td><td>0.00%</td></tr>
+<tr><td>B</td><td>0</td><td>0.0%</td><td>0.00%</td></tr>
+<tr><td>C</td><td>13</td><td>23.1%</td><td>0.00%</td></tr></tbody>
+</table>
+</div>
+
+<h2>交易记录（共 17 笔）</h2>
+<div class="trade-section">
+<table class="trades">
+  <thead>
+    <tr>
+      <th>买入日</th><th>股票代码</th><th>信号</th><th class="num">买入价</th>
+      <th>卖出日</th><th class="num">卖出价</th><th class="num">持仓</th>
+      <th class="num">盈亏%</th><th>出场原因</th>
+    </tr>
+  </thead>
+  <tbody>
+<tr class="loss">
+          <td>2025-06-13</td>
+          <td>000513.XSHE</td>
+          <td>C</td>
+          <td class="num">391.548</td>
+          <td>2025-06-16</td>
+          <td class="num">373.828</td>
+          <td class="num">3天</td>
+          <td class="num pnl-neg">-4.53%</td>
+          <td>止损</td>
+        </tr>
+<tr class="loss">
+          <td>2025-06-18</td>
+          <td>000513.XSHE</td>
+          <td>C</td>
+          <td class="num">367.457</td>
+          <td>2025-06-23</td>
+          <td class="num">361.517</td>
+          <td class="num">5天</td>
+          <td class="num pnl-neg">-1.62%</td>
+          <td>兜底清仓</td>
+        </tr>
+<tr class="win">
+          <td>2025-06-19</td>
+          <td>000403.XSHE</td>
+          <td>C</td>
+          <td class="num">197.747</td>
+          <td>2025-06-24</td>
+          <td class="num">199.829</td>
+          <td class="num">5天</td>
+          <td class="num pnl-pos">+1.05%</td>
+          <td>兜底清仓</td>
+        </tr>
+<tr class="loss">
+          <td>2025-06-30</td>
+          <td>000403.XSHE</td>
+          <td>C</td>
+          <td class="num">196.996</td>
+          <td>2025-07-03</td>
+          <td class="num">196.397</td>
+          <td class="num">3天</td>
+          <td class="num pnl-neg">-0.30%</td>
+          <td>兜底清仓</td>
+        </tr>
+<tr class="win">
+          <td>2025-06-30</td>
+          <td>000617.XSHE</td>
+          <td>C</td>
+          <td class="num">57.905</td>
+          <td>2025-07-03</td>
+          <td class="num">58.006</td>
+          <td class="num">3天</td>
+          <td class="num pnl-pos">+0.17%</td>
+          <td>兜底清仓</td>
+        </tr>
+<tr class="loss">
+          <td>2025-07-04</td>
+          <td>000009.XSHE</td>
+          <td>C</td>
+          <td class="num">91.599</td>
+          <td>2025-07-09</td>
+          <td class="num">88.745</td>
+          <td class="num">5天</td>
+          <td class="num pnl-neg">-3.12%</td>
+          <td>兜底清仓</td>
+        </tr>
+<tr class="loss">
+          <td>2025-07-07</td>
+          <td>000408.XSHE</td>
+          <td>C</td>
+          <td class="num">301.612</td>
+          <td>2025-07-09</td>
+          <td class="num">291.209</td>
+          <td class="num">2天</td>
+          <td class="num pnl-neg">-3.45%</td>
+          <td>止损</td>
+        </tr>
+<tr class="win">
+          <td>2025-07-16</td>
+          <td>000563.XSHE</td>
+          <td>C</td>
+          <td class="num">69.250</td>
+          <td>2025-07-21</td>
+          <td class="num">69.929</td>
+          <td class="num">5天</td>
+          <td class="num pnl-pos">+0.98%</td>
+          <td>兜底清仓</td>
+        </tr>
+<tr class="loss">
+          <td>2025-07-30</td>
+          <td>000426.XSHE</td>
+          <td>C</td>
+          <td class="num">315.900</td>
+          <td>2025-07-31</td>
+          <td class="num">298.911</td>
+          <td class="num">1天</td>
+          <td class="num pnl-neg">-5.38%</td>
+          <td>止损</td>
+        </tr>
+<tr class="loss">
+          <td>2025-07-29</td>
+          <td>000425.XSHE</td>
+          <td>C</td>
+          <td class="num">424.641</td>
+          <td>2025-08-01</td>
+          <td class="num">409.336</td>
+          <td class="num">3天</td>
+          <td class="num pnl-neg">-3.60%</td>
+          <td>兜底清仓</td>
+        </tr>
+<tr class="loss">
+          <td>2025-08-08</td>
+          <td>000513.XSHE</td>
+          <td>C</td>
+          <td class="num">413.677</td>
+          <td>2025-08-13</td>
+          <td class="num">413.427</td>
+          <td class="num">5天</td>
+          <td class="num pnl-neg">-0.06%</td>
+          <td>兜底清仓</td>
+        </tr>
+<tr class="win">
+          <td>2025-08-21</td>
+          <td>000032.XSHE</td>
+          <td>A</td>
+          <td class="num">105.988</td>
+          <td>2025-08-26</td>
+          <td class="num">108.370</td>
+          <td class="num">5天</td>
+          <td class="num pnl-pos">+2.25%</td>
+          <td>兜底清仓</td>
+        </tr>
+<tr class="loss">
+          <td>2025-08-27</td>
+          <td>000519.XSHE</td>
+          <td>A</td>
+          <td class="num">179.473</td>
+          <td>2025-08-28</td>
+          <td class="num">171.535</td>
+          <td class="num">1天</td>
+          <td class="num pnl-neg">-4.42%</td>
+          <td>止损</td>
+        </tr>
+<tr class="loss">
+          <td>2025-08-29</td>
+          <td>000062.XSHE</td>
+          <td>A</td>
+          <td class="num">252.197</td>
+          <td>2025-09-02</td>
+          <td class="num">237.103</td>
+          <td class="num">4天</td>
+          <td class="num pnl-neg">-5.99%</td>
+          <td>止损</td>
+        </tr>
+<tr class="loss">
+          <td>2025-09-12</td>
+          <td>000301.XSHE</td>
+          <td>C</td>
+          <td class="num">23.671</td>
+          <td>2025-09-17</td>
+          <td class="num">23.027</td>
+          <td class="num">5天</td>
+          <td class="num pnl-neg">-2.72%</td>
+          <td>兜底清仓</td>
+        </tr>
+<tr class="loss">
+          <td>2025-09-15</td>
+          <td>000596.XSHE</td>
+          <td>C</td>
+          <td class="num">638.239</td>
+          <td>2025-09-17</td>
+          <td class="num">609.964</td>
+          <td class="num">2天</td>
+          <td class="num pnl-neg">-4.43%</td>
+          <td>止损</td>
+        </tr>
+<tr class="loss">
+          <td>2025-10-10</td>
+          <td>000032.XSHE</td>
+          <td>A</td>
+          <td class="num">95.574</td>
+          <td>2025-10-13</td>
+          <td class="num">91.020</td>
+          <td class="num">3天</td>
+          <td class="num pnl-neg">-4.76%</td>
+          <td>止损</td>
+        </tr>
+  </tbody>
+</table>
+</div>
+
+<script>
+const labels = ["2025-06-03", "2025-06-04", "2025-06-05", "2025-06-06", "2025-06-09", "2025-06-10", "2025-06-11", "2025-06-12", "2025-06-13", "2025-06-16", "2025-06-17", "2025-06-18", "2025-06-19", "2025-06-20", "2025-06-23", "2025-06-24", "2025-06-25", "2025-06-26", "2025-06-27", "2025-06-30", "2025-07-01", "2025-07-02", "2025-07-03", "2025-07-04", "2025-07-07", "2025-07-08", "2025-07-09", "2025-07-10", "2025-07-11", "2025-07-14", "2025-07-15", "2025-07-16", "2025-07-17", "2025-07-18", "2025-07-21", "2025-07-22", "2025-07-23", "2025-07-24", "2025-07-25", "2025-07-28", "2025-07-29", "2025-07-30", "2025-07-31", "2025-08-01", "2025-08-04", "2025-08-05", "2025-08-06", "2025-08-07", "2025-08-08", "2025-08-11", "2025-08-12", "2025-08-13", "2025-08-14", "2025-08-15", "2025-08-18", "2025-08-19", "2025-08-20", "2025-08-21", "2025-08-22", "2025-08-25", "2025-08-26", "2025-08-27", "2025-08-28", "2025-08-29", "2025-09-01", "2025-09-02", "2025-09-03", "2025-09-04", "2025-09-05", "2025-09-08", "2025-09-09", "2025-09-10", "2025-09-11", "2025-09-12", "2025-09-15", "2025-09-16", "2025-09-17", "2025-09-18", "2025-09-19", "2025-09-22", "2025-09-23", "2025-09-24", "2025-09-25", "2025-09-26", "2025-09-29", "2025-09-30", "2025-10-09", "2025-10-10", "2025-10-13", "2025-10-14", "2025-10-15", "2025-10-16", "2025-10-17", "2025-10-20", "2025-10-21", "2025-10-22", "2025-10-23", "2025-10-24", "2025-10-27", "2025-10-28", "2025-10-29", "2025-10-30", "2025-10-31", "2025-11-03", "2025-11-04", "2025-11-05", "2025-11-06", "2025-11-07", "2025-11-10", "2025-11-11", "2025-11-12", "2025-11-13", "2025-11-14", "2025-11-17", "2025-11-18", "2025-11-19", "2025-11-20", "2025-11-21", "2025-11-24", "2025-11-25", "2025-11-26", "2025-11-27", "2025-11-28", "2025-12-01", "2025-12-02", "2025-12-03", "2025-12-04", "2025-12-05", "2025-12-08", "2025-12-09", "2025-12-10", "2025-12-11", "2025-12-12", "2025-12-15", "2025-12-16", "2025-12-17", "2025-12-18", "2025-12-19", "2025-12-22"];
+const navData = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.99114, 0.99114, 0.99114, 0.994651, 0.99125, 0.987813, 0.990252, 0.990252, 0.990252, 0.990252, 0.990252, 0.984443, 0.991295, 0.989998, 0.989998, 0.986997, 0.98432, 0.977763, 0.977763, 0.977763, 0.977763, 0.977763, 0.977763, 0.978016, 0.978016, 0.979664, 0.979664, 0.979664, 0.979664, 0.979664, 0.979664, 0.979664, 0.979444, 0.96491, 0.963349, 0.963349, 0.963349, 0.963349, 0.963349, 0.963349, 0.964326, 0.962642, 0.963249, 0.963249, 0.963249, 0.963249, 0.963249, 0.963249, 0.963249, 0.961317, 0.963942, 0.966823, 0.966823, 0.958884, 0.958884, 0.95673, 0.948318, 0.948318, 0.948318, 0.948318, 0.948318, 0.948318, 0.948318, 0.948318, 0.948318, 0.946392, 0.942477, 0.937513, 0.937513, 0.937513, 0.937513, 0.937513, 0.937513, 0.937513, 0.937513, 0.937513, 0.937513, 0.937513, 0.937513, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227, 0.930227];
+const ddData  = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.886, -0.886, -0.886, -0.5349, -0.875, -1.2187, -0.9748, -0.9748, -0.9748, -0.9748, -0.9748, -1.5557, -0.8705, -1.0002, -1.0002, -1.3003, -1.568, -2.2237, -2.2237, -2.2237, -2.2237, -2.2237, -2.2237, -2.1984, -2.1984, -2.0336, -2.0336, -2.0336, -2.0336, -2.0336, -2.0336, -2.0336, -2.0556, -3.509, -3.6651, -3.6651, -3.6651, -3.6651, -3.6651, -3.6651, -3.5674, -3.7358, -3.6751, -3.6751, -3.6751, -3.6751, -3.6751, -3.6751, -3.6751, -3.8683, -3.6058, -3.3177, -3.3177, -4.1116, -4.1116, -4.327, -5.1682, -5.1682, -5.1682, -5.1682, -5.1682, -5.1682, -5.1682, -5.1682, -5.1682, -5.3608, -5.7523, -6.2487, -6.2487, -6.2487, -6.2487, -6.2487, -6.2487, -6.2487, -6.2487, -6.2487, -6.2487, -6.2487, -6.2487, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773, -6.9773];
+
+// 净值曲线
+new Chart(document.getElementById('navChart'), {
+  type: 'line',
+  data: {
+    labels: labels,
+    datasets: [{
+      label: '净值',
+      data: navData,
+      borderColor: '#60a5fa',
+      backgroundColor: 'rgba(96,165,250,0.08)',
+      borderWidth: 2,
+      pointRadius: 0,
+      fill: true,
+      tension: 0.1,
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { labels: { color: '#aaa' } },
+      tooltip: {
+        mode: 'index', intersect: false,
+        callbacks: { label: ctx => '净值: ' + ctx.raw.toFixed(4) }
+      }
+    },
+    scales: {
+      x: { ticks: { color: '#666', maxTicksLimit: 10 }, grid: { color: '#1e2130' } },
+      y: { ticks: { color: '#aaa' }, grid: { color: '#1e2130' },
+            title: { display: true, text: '净值', color: '#aaa' } }
+    }
+  }
+});
+
+// 回撤曲线
+new Chart(document.getElementById('ddChart'), {
+  type: 'line',
+  data: {
+    labels: labels,
+    datasets: [{
+      label: '回撤 %',
+      data: ddData,
+      borderColor: '#f87171',
+      backgroundColor: 'rgba(248,113,113,0.12)',
+      borderWidth: 2,
+      pointRadius: 0,
+      fill: true,
+      tension: 0.1,
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { labels: { color: '#aaa' } },
+      tooltip: {
+        mode: 'index', intersect: false,
+        callbacks: { label: ctx => '回撤: ' + ctx.raw.toFixed(2) + '%' }
+      }
+    },
+    scales: {
+      x: { ticks: { color: '#666', maxTicksLimit: 10 }, grid: { color: '#1e2130' } },
+      y: { ticks: { color: '#aaa', callback: v => v + '%' }, grid: { color: '#1e2130' },
+            title: { display: true, text: '回撤 %', color: '#aaa' },
+            max: 0 }
+    }
+  }
+});
+</script>
+</body>
+</html>

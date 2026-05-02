@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+               "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+.card {
+  width: 390px;
+  height: 520px;
+  background: #FFFFFF;
+  border-radius: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.top-bar {
+  height: 4px;
+  background: #FF6500;
+  flex-shrink: 0;
+}
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 22px 0;
+  overflow: hidden;
+}
+
+/* 头部 */
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+.signal-tag {
+  font-size: 9px;
+  font-weight: 700;
+  color: #AEAEB2;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+.strategy-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: #1D1D1F;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.strategy-cond {
+  font-size: 10px;
+  font-weight: 400;
+  color: #AEAEB2;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+.verdict {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 5px 12px;
+  border-radius: 100px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.verdict.fail {
+  background: #FFF1F0;
+  color: #FF3B30;
+  border: 1px solid #FFD4D0;
+}
+.verdict.pass {
+  background: #F0FFF4;
+  color: #30D158;
+  border: 1px solid #BDEFD0;
+}
+
+/* 年份芯片 */
+.years {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.yr-chip {
+  flex: 1;
+  background: #F8F8F8;
+  border: 1px solid #E5E5EA;
+  border-radius: 12px;
+  padding: 9px 5px;
+  text-align: center;
+}
+.yr-label {
+  font-size: 8px;
+  font-weight: 700;
+  color: #AEAEB2;
+  letter-spacing: 0.06em;
+  margin-bottom: 3px;
+  text-transform: uppercase;
+}
+.yr-val {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+.yr-val.bad { color: #FF3B30; }
+.yr-val.ok  { color: #30D158; }
+.yr-wr {
+  font-size: 8px;
+  font-weight: 500;
+  color: #C7C7CC;
+  margin-top: 3px;
+}
+
+/* 指标四格 */
+.metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.metric {
+  background: #F8F8F8;
+  border: 1px solid #E5E5EA;
+  border-radius: 10px;
+  padding: 8px 5px;
+  text-align: center;
+}
+.m-label {
+  font-size: 8px;
+  font-weight: 600;
+  color: #AEAEB2;
+  margin-bottom: 3px;
+}
+.m-val {
+  font-size: 15px;
+  font-weight: 900;
+  color: #1D1D1F;
+  letter-spacing: -0.01em;
+}
+.m-val.bad     { color: #FF3B30; }
+.m-val.neutral { color: #FF9F0A; }
+
+/* NAV 曲线 */
+.chart-sec {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.chart-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.chart-title {
+  font-size: 9px;
+  font-weight: 700;
+  color: #AEAEB2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.chart-meta {
+  font-size: 9px;
+  font-weight: 400;
+  color: #C7C7CC;
+}
+.chart-wrap {
+  flex: 1;
+  background: #F8F8F8;
+  border: 1px solid #E5E5EA;
+  border-radius: 12px;
+  padding: 10px 12px 8px;
+  min-height: 0;
+}
+
+/* 底部 */
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 22px 14px;
+  border-top: 1px solid #F2F2F2;
+  flex-shrink: 0;
+}
+.footer-meta {
+  font-size: 8px;
+  font-weight: 400;
+  color: #C7C7CC;
+  line-height: 1.6;
+}
+.footer-brand {
+  font-size: 11px;
+  font-weight: 800;
+  color: #E85D00;
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="card-header">
+      <div>
+        <div class="signal-tag">策略验证 · {{ signal_type }}</div>
+        <div class="strategy-name">{{ strategy_name }}</div>
+        <div class="strategy-cond">{{ strategy_conditions }}</div>
+      </div>
+      <div class="verdict {% if passed %}pass{% else %}fail{% endif %}">
+        {% if passed %}✓ 通过{% else %}✗ 未通过{% endif %}
+      </div>
+    </div>
+
+    <div class="years">
+      <div class="yr-chip">
+        <div class="yr-label">{{ year_1_label }}</div>
+        <div class="yr-val {% if year_1_bad %}bad{% else %}ok{% endif %}">{{ year_1_annual }}</div>
+        <div class="yr-wr">胜率 {{ year_1_wr }}</div>
+      </div>
+      <div class="yr-chip">
+        <div class="yr-label">{{ year_2_label }}</div>
+        <div class="yr-val {% if year_2_bad %}bad{% else %}ok{% endif %}">{{ year_2_annual }}</div>
+        <div class="yr-wr">胜率 {{ year_2_wr }}</div>
+      </div>
+      <div class="yr-chip">
+        <div class="yr-label">{{ year_3_label }}</div>
+        <div class="yr-val {% if year_3_bad %}bad{% else %}ok{% endif %}">{{ year_3_annual }}</div>
+        <div class="yr-wr">胜率 {{ year_3_wr }}</div>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric">
+        <div class="m-label">胜率</div>
+        <div class="m-val {% if is_bad_wr %}bad{% endif %}">{{ avg_win_rate }}</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">最大回撤</div>
+        <div class="m-val {% if is_bad_dd %}bad{% endif %}">{{ max_drawdown }}</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">夏普比率</div>
+        <div class="m-val {% if is_bad_sharpe %}bad{% endif %}">{{ sharpe }}</div>
+      </div>
+      <div class="metric">
+        <div class="m-label">交易 / 年</div>
+        <div class="m-val neutral">{{ trades_per_year }}</div>
+      </div>
+    </div>
+
+    <div class="chart-sec">
+      <div class="chart-hd">
+        <span class="chart-title">{{ nav_chart_title }}</span>
+        <span class="chart-meta">{{ nav_chart_subtitle }}</span>
+      </div>
+      {% if benchmark_nav_json != '[]' %}
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+        <svg width="18" height="6"><line x1="0" y1="3" x2="18" y2="3" stroke="rgba(142,142,147,0.75)" stroke-width="1.2" stroke-dasharray="3,2"/></svg>
+        <span style="font-size:9px;font-weight:500;color:#AEAEB2;letter-spacing:0.04em">上证指数</span>
+      </div>
+      {% endif %}
+      <div class="chart-wrap">
+        <canvas id="navChart"></canvas>
+      </div>
+    </div>
+
+  </div>
+  <div class="card-footer">
+    <div class="footer-meta">
+      {{ data_source }}<br>{{ universe }}
+    </div>
+    <div class="footer-brand">量化验证室</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+(function() {
+  const data          = {{ nav_data_json }};
+  const labels        = {{ nav_labels_json }};
+  const yearBreaks    = {{ nav_year_breaks_json }};  // [{start, end, label, color}, ...]
+  const benchmarkData = {{ benchmark_nav_json }};
+  if (!data || data.length === 0) return;
+
+  const lineColor = "{{ nav_color }}";
+  const fillColor = lineColor === "#30D158"
+    ? "rgba(48,209,88,0.10)"
+    : "rgba(255,59,48,0.09)";
+
+  const baseline = Array(data.length).fill(1.0);
+
+  // 年份背景色带 + 顶部年份标签插件
+  const yearBgPlugin = {
+    id: "yearBg",
+    beforeDatasetsDraw(chart) {
+      if (!yearBreaks || yearBreaks.length === 0) return;
+      const { ctx, chartArea, scales } = chart;
+      const xScale = scales.x;
+      yearBreaks.forEach(band => {
+        const x0 = xScale.getPixelForValue(band.start);
+        const x1 = xScale.getPixelForValue(band.end);
+        ctx.save();
+        ctx.fillStyle = band.color;
+        ctx.fillRect(x0, chartArea.top, x1 - x0, chartArea.bottom - chartArea.top);
+        ctx.restore();
+      });
+    },
+    afterDatasetsDraw(chart) {
+      if (!yearBreaks || yearBreaks.length === 0) return;
+      const { ctx, chartArea, scales } = chart;
+      const xScale = scales.x;
+      ctx.save();
+      ctx.font = "700 8px 'SF Pro Display','Inter',sans-serif";
+      ctx.fillStyle = "rgba(100,100,100,0.50)";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      yearBreaks.forEach(band => {
+        const x0 = xScale.getPixelForValue(band.start);
+        const x1 = xScale.getPixelForValue(band.end);
+        ctx.fillText(band.label, (x0 + x1) / 2, chartArea.top + 4);
+      });
+      ctx.restore();
+    }
+  };
+
+  // Y轴：综合策略与基准线确定范围
+  const startVal = data[0];
+  const allVals = benchmarkData && benchmarkData.length === data.length
+    ? [...data, ...benchmarkData]
+    : [...data];
+  const yMin = Math.min(...allVals);
+  const yMax = Math.max(...allVals);
+  // 给上下各留 5% 空间
+  const yPad = (yMax - yMin) * 0.05 || 0.02;
+
+  new Chart(document.getElementById("navChart"), {
+    type: "line",
+    plugins: [yearBgPlugin],
+    data: {
+      labels,
+      datasets: [
+        {
+          data, borderColor: lineColor, backgroundColor: fillColor,
+          borderWidth: 1.8, fill: true, tension: 0.3, pointRadius: 0,
+          order: 1,
+        },
+        {
+          data: baseline,
+          borderColor: "rgba(0,0,0,0.18)", borderWidth: 1,
+          borderDash: [4, 3], fill: false, pointRadius: 0, tension: 0,
+          order: 3,
+        },
+        ...(benchmarkData && benchmarkData.length === data.length ? [{
+          data: benchmarkData,
+          borderColor: "rgba(142,142,147,0.75)",
+          borderWidth: 1.2,
+          borderDash: [3, 2],
+          fill: false, pointRadius: 0, tension: 0.2,
+          order: 2,
+        }] : []),
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { enabled: false },
+      },
+      scales: {
+        x: {
+          ticks: {
+            color: "#8E8E93",
+            font: { size: 7.5, weight: "600" },
+            maxRotation: 0,
+            autoSkip: false,
+            padding: 2,
+            callback: (val, index) => {
+              const lbl = labels[index];
+              // 年份标签由色带顶端插件绘制，x轴只显示月份
+              if (!lbl || lbl.includes("年")) return null;
+              return lbl;
+            },
+          },
+          grid: { color: "rgba(0,0,0,0.03)" },
+          border: { display: false },
+        },
+        y: {
+          min: yMin - yPad,
+          max: yMax + yPad,
+          ticks: {
+            color: "#8E8E93",
+            font: { size: 7.5 },
+            maxTicksLimit: 4,
+            callback: v => {
+              const pct = Math.round((v - startVal) / startVal * 100);
+              return (pct >= 0 ? "+" : "") + pct + "%";
+            },
+          },
+          grid: { color: "rgba(0,0,0,0.04)" },
+          border: { display: false },
+        },
+      },
+    },
+  });
+})();
+</script>
+</body>
+</html>

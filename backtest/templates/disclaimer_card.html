@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+               "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.card {
+  width: 390px;
+  height: 520px;
+  background: #FFFFFF;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.top-bar { height: 4px; background: #FF6500; flex-shrink: 0; }
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 22px 0;
+  overflow: hidden;
+}
+
+/* 头部 */
+.header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.header-icon {
+  width: 28px; height: 28px;
+  background: #FFF3EC;
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.header-title {
+  font-size: 17px; font-weight: 900; color: #1D1D1F;
+  letter-spacing: -0.01em;
+}
+.header-subtitle {
+  font-size: 10px; color: #AEAEB2; font-weight: 400;
+  margin-bottom: 16px;
+  line-height: 1.5;
+}
+
+/* 免责声明列表 */
+.disclaimer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.disclaimer-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.disc-num {
+  width: 18px; height: 18px;
+  background: #F2F2F7;
+  border-radius: 50%;
+  font-size: 9px; font-weight: 800; color: #8E8E93;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.disc-text {
+  font-size: 11.5px; font-weight: 400; color: #3A3A3C;
+  line-height: 1.65;
+}
+.disc-text strong { font-weight: 700; color: #1D1D1F; }
+
+/* 单因子说明框 */
+.single-factor-box {
+  background: #FFF3EC;
+  border: 1px solid #FFD4B2;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+}
+.sf-label {
+  font-size: 9px; font-weight: 800; color: #FF6500;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.sf-text {
+  font-size: 11px; font-weight: 400; color: #3A3A3C;
+  line-height: 1.6;
+}
+
+/* 分割线 */
+.divider {
+  height: 1px; background: #F2F2F2;
+  margin-bottom: 14px;
+}
+
+/* 下期预告 */
+.preview-label {
+  font-size: 9px; font-weight: 800; color: #8E8E93;
+  letter-spacing: 0.10em; text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.preview-cards {
+  display: flex;
+  gap: 10px;
+}
+.preview-chip {
+  flex: 1;
+  background: #F8F8F8;
+  border: 1px solid #E5E5EA;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.chip-emoji { font-size: 18px; margin-bottom: 4px; }
+.chip-name {
+  font-size: 12px; font-weight: 800; color: #1D1D1F;
+  margin-bottom: 2px;
+}
+.chip-teaser {
+  font-size: 9.5px; font-weight: 400; color: #8E8E93;
+  line-height: 1.5;
+}
+
+/* 底部 */
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 22px 14px;
+  border-top: 1px solid #F2F2F2;
+  flex-shrink: 0;
+  margin-top: auto;
+}
+.footer-follow {
+  font-size: 10px; font-weight: 600; color: #FF6500;
+}
+.footer-brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="header-row">
+      <div class="header-icon">⚠️</div>
+      <div class="header-title">回测说明 & 免责声明</div>
+    </div>
+    <div class="header-subtitle">在看数据之前，请先了解这些重要前提</div>
+
+    <div class="disclaimer-list">
+      <div class="disclaimer-item">
+        <div class="disc-num">1</div>
+        <div class="disc-text">本内容<strong>仅供学习参考</strong>，不构成任何投资建议，不代表任何机构立场。</div>
+      </div>
+      <div class="disclaimer-item">
+        <div class="disc-num">2</div>
+        <div class="disc-text"><strong>历史数据不代表未来表现</strong>，市场风格随时间变化，回测结果无法预测未来收益。</div>
+      </div>
+      <div class="disclaimer-item">
+        <div class="disc-num">3</div>
+        <div class="disc-text">数据来源 BaoStock，含<strong>幸存者偏差修正</strong>（纳入已退市股票），成本含万五手续费+0.1%滑点。</div>
+      </div>
+    </div>
+
+    <div class="single-factor-box">
+      <div class="sf-label">⚡ 当前阶段：单因子测试</div>
+      <div class="sf-text">本系列每期测试<strong>单一技术指标</strong>的有效性。评论里说"要结合多条件才有用"——对！这正是后续<strong>多因子系列</strong>要做的事，敬请关注。</div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="preview-label">📅 下期预告</div>
+    <div class="preview-cards">
+      <div class="preview-chip">
+        <div class="chip-emoji">{{ upcoming_1_emoji }}</div>
+        <div class="chip-name">{{ upcoming_1_name }}</div>
+        <div class="chip-teaser">{{ upcoming_1_teaser }}</div>
+      </div>
+      <div class="preview-chip">
+        <div class="chip-emoji">{{ upcoming_2_emoji }}</div>
+        <div class="chip-name">{{ upcoming_2_name }}</div>
+        <div class="chip-teaser">{{ upcoming_2_teaser }}</div>
+      </div>
+    </div>
+
+  </div>
+  <div class="card-footer">
+    <div class="footer-follow">关注不迷路 · 每期都测</div>
+    <div class="footer-brand">量化验证室</div>
+  </div>
+</div>
+</body>
+</html>
