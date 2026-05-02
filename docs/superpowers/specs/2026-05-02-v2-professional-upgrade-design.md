@@ -76,7 +76,7 @@ quant-a-shares/
 │   ├── permutation.py       # Permutation Test（从backtest/permutation_test.py迁移）
 │   ├── path_analysis.py     # 路径分析（从backtest/path_analysis.py迁移，auto_findings移到content/shared/）
 │   ├── monte_carlo.py       # ★ 新增：Monte Carlo路径模拟
-│   ├── sensitivity.py       # ★ 新增：参数敏感性分析
+│   ├── robustness.py        # ★ 新增：参数稳健性检验
 │   └── tearsheet.py         # ★ 新增：报告数据汇总（为content层提供结构化数据）
 │
 ├── combiner/                # ★ 新增：多因子组合层
@@ -102,6 +102,7 @@ quant-a-shares/
 ├── pipeline/                # ★ 新增：编排层
 │   ├── stages.py            # Stage基类 + 所有Stage定义
 │   ├── runner.py            # DAG编排器（串联/单步两种模式）
+│   ├── cache.py             # Stage缓存失效（SHA256指纹：策略配置+git SHA）
 │   └── result.py            # StrategyResult统一数据结构
 │
 ├── run/                     # CLI入口层（瘦身）
@@ -141,7 +142,7 @@ Stage 4: Backtest
 
 Stage 5: Analyze
   输入: results, factor_values, trading_days, bars_by_date
-  输出: pro_metrics, rolling, permutation, monte_carlo, sensitivity, path_stats, findings
+  输出: pro_metrics, rolling, permutation, monte_carlo, robustness, path_stats, findings
   依赖: Stage 4, Stage 2
 
 Stage 6: RenderXiaohongshu
@@ -181,10 +182,10 @@ class MonteCarloResult:
     prob_positive: float            # 正收益概率
 
 @dataclass
-class SensitivityResult:
-    """参数敏感性分析结果。"""
+class RobustnessResult:
+    """参数稳健性检验结果。"""
     param_name: str                 # 参数名称
-    param_values: list[float]       # 参数取值网格
+    param_values: list[float]       # 参数取值网格（核心参数±20%）
     sharpe_values: list[float]      # 对应Sharpe值
     annual_return_values: list[float]  # 对应年化收益
     is_robust: bool                 # Sharpe变化<30%则稳健
@@ -218,7 +219,7 @@ class StrategyResult:
     rolling: Optional[RollingSummary] = None
     permutation: Optional[dict] = None
     monte_carlo: Optional[MonteCarloResult] = None
-    sensitivity: list[SensitivityResult] = field(default_factory=list)
+    robustness: list[RobustnessResult] = field(default_factory=list)
 
     # 路径分析
     path_stats: list = field(default_factory=list)
@@ -229,14 +230,48 @@ class StrategyResult:
 
 ### 3.2 Stage间数据持久化
 
-每个Stage运行后序列化到 `output/ep{NN}-{key}/stage_data/`：
+每个Stage运行后序列化到 `output/ep{NN}-{key}/stage_data/`。
+
+**缓存失效机制：** 每个Stage输出附带一个 `.meta.json` 文件，记录生成时的指纹：
+
+```python
+# pipeline/cache.py
+import hashlib, json
+
+def compute_cache_key(strategy_config: dict, stage_name: str) -> str:
+    """基于策略配置+代码版本生成缓存指纹。
+    
+    指纹由以下内容的SHA256组成：
+    1. strategy_config 的JSON序列化（排序key）
+    2. 当前git HEAD SHA（代码版本）
+    3. stage_name
+    
+    任何参数变更或代码变更都会使缓存失效。
+    """
+    config_str = json.dumps(strategy_config, sort_keys=True, default=str)
+    git_sha = _get_git_sha()  # subprocess: git rev-parse HEAD
+    raw = f"{config_str}|{git_sha}|{stage_name}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+def is_cache_valid(stage_data_dir: str, stage_name: str, strategy_config: dict) -> bool:
+    """检查缓存是否有效。读取.meta.json中的key与当前计算的key比较。"""
+    meta_path = f"{stage_data_dir}/{stage_name}.meta.json"
+    if not os.path.exists(meta_path):
+        return False
+    with open(meta_path) as f:
+        meta = json.load(f)
+    return meta["cache_key"] == compute_cache_key(strategy_config, stage_name)
+```
 
 ```
 output/ep09-kdj/
 ├── stage_data/
 │   ├── factors.parquet        # Stage 2 输出
+│   ├── factors.meta.json      # 缓存指纹 {"cache_key": "a1b2c3...", "created_at": "..."}
 │   ├── backtest.pkl           # Stage 4 输出
+│   ├── backtest.meta.json
 │   ├── analysis.json          # Stage 5 输出（指标数值）
+│   ├── analysis.meta.json
 │   └── strategy_result.pkl    # 完整StrategyResult快照
 ├── xiaohongshu/
 │   ├── cards.html
@@ -277,10 +312,14 @@ output/ep09-kdj/
 **Sortino Ratio 实现细节：**
 ```python
 def sortino_ratio(returns: pd.Series, rf: float = 0.02) -> float:
-    """只惩罚下行波动。"""
+    """只惩罚下行波动。
+    
+    注意：分母使用全部交易日的下行偏差（正收益日记为0），
+    而非仅取负收益日的标准差。后者会因样本量减少而低估风险。
+    """
     excess = returns - rf / 252
-    downside = excess[excess < 0]
-    downside_std = downside.std() * np.sqrt(252)
+    downside = np.minimum(excess, 0)  # 正收益日记为0，不排除
+    downside_std = np.sqrt((downside**2).mean()) * np.sqrt(252)
     if downside_std == 0:
         return 0.0
     annual_return = (1 + returns.mean()) ** 252 - 1
@@ -328,18 +367,19 @@ def simulate(
     """
 ```
 
-### 4.3 参数敏感性分析（analytics/sensitivity.py）
+### 4.3 稳健性检验（analytics/robustness.py）
 
 ```python
-def analyze(
+def robustness_check(
     strategy_key: str,
     param_name: str,           # 如 "K_OVERSOLD" (KDJ), "FAST_PERIOD" (MACD)
-    param_range: list[float],  # 如 [10, 15, 20, 25, 30]
+    param_range: list[float],  # 如 [10, 15, 20, 25, 30]（核心参数±20%）
     run_backtest_fn: callable, # 接受参数值、返回BacktestResult的函数
-) -> SensitivityResult:
-    """核心参数±范围的Sharpe稳定性分析。
+) -> RobustnessResult:
+    """参数稳健性检验：核心参数±20%范围内的Sharpe稳定性。
     
     判定稳健：param_range内Sharpe最大变化<30%。
+    输出：各参数值对应的Sharpe和年化收益，以及稳健性判定。
     """
 ```
 
@@ -351,7 +391,7 @@ def analyze(
 | Permutation Test | analytics/permutation.py | 迁移自backtest/ |
 | Deflated Sharpe Ratio | analytics/metrics.py | 新增 |
 | Monte Carlo VaR | analytics/monte_carlo.py | 新增 |
-| 参数敏感性 | analytics/sensitivity.py | 新增 |
+| 稳健性检验 | analytics/robustness.py | 新增 |
 
 ---
 
@@ -387,7 +427,8 @@ class FactorBase(ABC):
             daily_bars: 全量日线数据，含 date/code/open/high/low/close/volume/turn 等列
         
         Returns:
-            DataFrame，index与daily_bars对齐，列为 self.factor_names
+            DataFrame，MultiIndex(date, code)，列为 self.factor_names。
+            所有下游消费者（IC检验、信号生成、组合器）均依赖此MultiIndex做截面操作。
         """
         ...
 ```
@@ -511,10 +552,18 @@ def compute_factor_correlation(
 
 ```python
 def vote_combine(
-    signals: dict[str, dict[str, list[SignalResult]]],  # {strategy: {date: signals}}
+    signals: dict[str, pd.DataFrame],  # {strategy_key: DataFrame(index=date, columns=codes, values=bool)}
     min_votes: int = 3,
-) -> dict[str, list[SignalResult]]:
-    """投票制组合：某stock在某date被≥K个因子同时选中才买入。"""
+) -> pd.DataFrame:
+    """投票制组合：某stock在某date被≥K个因子同时选中才买入。
+    
+    Args:
+        signals: 每个策略的信号矩阵，True表示该日该股有买入信号
+        min_votes: 最少需要几个因子同时看多
+    
+    Returns:
+        DataFrame(index=date, columns=codes, values=bool)，组合后的信号矩阵
+    """
 
 def score_combine(
     factor_values: dict[str, pd.DataFrame],  # 各因子连续值
@@ -601,7 +650,7 @@ def combination_vs_single(
 ### 2.3 偏差处理
 {幸存者偏差处理：含退市股}
 ### 2.4 验证框架
-{Walk-Forward / Permutation / Monte Carlo / 参数敏感性}
+{Walk-Forward / Permutation / Monte Carlo / 稳健性检验}
 
 ## 3. 因子质量检验
 ### 3.1 IC分析
@@ -643,8 +692,8 @@ def combination_vs_single(
 {Permutation 1000次结果}
 ### 5.3 Monte Carlo模拟
 {插入：1000条路径分布直方图}
-### 5.4 参数敏感性
-{插入：参数热力图}
+### 5.4 参数稳健性检验
+{插入：核心参数±20% Sharpe变化曲线}
 ### 5.5 Deflated Sharpe Ratio
 {多重检验校正结果}
 
@@ -671,7 +720,7 @@ def combination_vs_single(
 | 月度热力图 | `plot_monthly_heatmap()` | 月度收益矩阵 | 4.3 |
 | 回撤瀑布图 | `plot_drawdown_waterfall()` | Top5回撤(起止日期+深度+恢复天数) | 4.4 |
 | MC分布直方图 | `plot_mc_distribution()` | 1000终值 + VaR标记 | 5.3 |
-| 参数敏感性图 | `plot_sensitivity()` | 参数值 vs Sharpe曲线 | 5.4 |
+| 稳健性检验图 | `plot_robustness()` | 参数值 vs Sharpe曲线 | 5.4 |
 | 因子相关热力图 | `plot_correlation_heatmap()` | 相关矩阵DataFrame | 合集帖 |
 
 ---
@@ -713,10 +762,12 @@ STAGE_DEPS = {
     "wechat": ["analyze"],
 }
 
-def run(strategy_key: str, target_stage: str = "all", **kwargs):
+def run(strategy_key: str, target_stage: str = "all", force: bool = False, **kwargs):
     """执行到目标Stage为止（含其所有依赖）。
     
-    如果依赖Stage的输出已存在于 output/stage_data/，则跳过。
+    缓存策略：检查 stage_data/{stage}.meta.json 中的cache_key。
+    若cache_key匹配（策略配置+代码版本未变），跳过该Stage。
+    若不匹配或force=True，重新执行该Stage及其所有下游Stage。
     """
 ```
 
@@ -756,7 +807,7 @@ def publish(strategy_key: str, hold_days: int = 1):
 - 新建 analytics/ 模块
 - 实现所有专业指标
 - 迁移 rolling/permutation/path_analysis
-- 新增 monte_carlo, sensitivity
+- 新增 monte_carlo, robustness
 - 可独立测试，不影响现有流程
 
 **阶段2: signals/factors/ — 因子分离**
@@ -812,6 +863,6 @@ main (v1.0 tag, 当前代码)
 |------|---------|
 | 迁移过程中破坏v1功能 | 每阶段跑全量测试；v1代码有git tag可回滚 |
 | 公众号排版难以自动化 | 先输出Markdown，排版手动处理 |
-| Monte Carlo/敏感性分析耗时 | 默认1000次模拟，可配置；敏感性只分析核心参数 |
+| Monte Carlo/稳健性检验耗时 | 默认1000次模拟，可配置；稳健性只检验核心参数 |
 | 多因子组合信号稀疏 | 投票制min_votes可调；打分制不依赖信号触发 |
 | DeepSeek编码质量不稳定 | Claude严格Review每个task |
