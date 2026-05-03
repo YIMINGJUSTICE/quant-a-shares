@@ -6,7 +6,7 @@ Stage间通过context dict传递数据。
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List
+from typing import Any, Dict, List, TYPE_CHECKING
 
 # Stage依赖关系（DAG）
 STAGE_ORDER = ["data", "factor", "signal", "backtest", "analyze", "xiaohongshu", "wechat"]
@@ -140,3 +140,15 @@ class RenderWechatStage(Stage):
     def run(self, context: dict, **kwargs) -> dict:
         # 占位：渲染逻辑在Phase 5完善
         return context
+
+
+# Stage实例注册
+STAGES: Dict[str, Stage] = {
+    "data": DataLoadStage(),
+    "factor": FactorComputeStage(),
+    "signal": SignalGenerateStage(),
+    "backtest": BacktestStage(),
+    "analyze": AnalyzeStage(),
+    "xiaohongshu": RenderXiaohongshuStage(),
+    "wechat": RenderWechatStage(),
+}
