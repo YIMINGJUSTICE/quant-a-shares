@@ -83,62 +83,190 @@ class FactorComputeStage(Stage):
 
 
 class SignalGenerateStage(Stage):
-    """Stage 3: 生成信号函数。"""
+    """Stage 3: 构造信号函数。"""
 
     @property
     def name(self) -> str:
         return "signal"
 
     def run(self, context: dict, **kwargs) -> dict:
-        # 占位：信号生成逻辑在Phase 5完善
+        from run.run_strategy import _build_signal_fn
+
+        cfg = context["strategy_config"]
+        signal_fn = _build_signal_fn(
+            cfg,
+            context["daily_bars"],
+            context["universe_df"],
+            context["regime_dict"],
+            context["bars_by_date"],
+        )
+        context["signal_fn"] = signal_fn
         return context
 
 
 class BacktestStage(Stage):
-    """Stage 4: 回测执行。"""
+    """Stage 4: 三段回测执行。"""
 
     @property
     def name(self) -> str:
         return "backtest"
 
     def run(self, context: dict, **kwargs) -> dict:
-        # 占位：回测逻辑在Phase 5完善
+        from run.run_strategy import _run_split
+
+        hold_days = kwargs.get("hold_days", 1)
+        result_train, result_val, result_test = _run_split(
+            context["signal_fn"],
+            context["trading_days"],
+            context["bars_by_date"],
+            hold_days=hold_days,
+        )
+        context["result_train"] = result_train
+        context["result_val"] = result_val
+        context["result_test"] = result_test
+        context["hold_days"] = hold_days
         return context
 
 
 class AnalyzeStage(Stage):
-    """Stage 5: 分析与指标计算。"""
+    """Stage 5: 路径分析 + permutation + findings。"""
 
     @property
     def name(self) -> str:
         return "analyze"
 
     def run(self, context: dict, **kwargs) -> dict:
-        # 占位：分析逻辑在Phase 5完善
+        from backtest.path_analysis import compute as compute_path
+        from backtest.permutation_test import run_combined as run_permutation
+        from content.shared.findings import auto_findings
+
+        results = [context["result_train"], context["result_val"], context["result_test"]]
+        path_stats = [
+            compute_path(r.trades, context["trading_days"], context["bars_by_date"])
+            for r in results
+        ]
+        metrics_list = [r.metrics for r in results]
+        cfg = context["strategy_config"]
+
+        perm = run_permutation(results, n_iter=1000)
+        findings = auto_findings(path_stats, metrics_list, cfg.passed, None, perm)
+
+        context["path_stats"] = path_stats
+        context["permutation"] = perm
+        context["findings"] = findings
+        context["metrics_list"] = metrics_list
         return context
 
 
 class RenderXiaohongshuStage(Stage):
-    """Stage 6a: 小红书渲染。"""
+    """Stage 6a: 小红书帖子文案 + 社媒卡片 + 分析面板。"""
 
     @property
     def name(self) -> str:
         return "xiaohongshu"
 
     def run(self, context: dict, **kwargs) -> dict:
-        # 占位：渲染逻辑在Phase 5完善
+        from pathlib import Path
+        from content.xiaohongshu.post import generate as generate_post
+        from content.xiaohongshu.cards import generate_social_cards, generate_analysis_panel
+
+        cfg = context["strategy_config"]
+        output_dir = Path(f"output/ep{cfg.issue_num:02d}-{context['strategy_key']}")
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        # 帖子文案
+        post_text = generate_post(
+            cfg, context["result_train"], context["result_val"],
+            context["result_test"], hold_days=context.get("hold_days", 1),
+        )
+        context["post_text"] = post_text
+
+        # 分析面板
+        panel_path = str(output_dir / "analysis.html")
+        generate_analysis_panel(
+            result_train=context["result_train"],
+            result_val=context["result_val"],
+            result_test=context["result_test"],
+            signal_type=cfg.signal_type,
+            strategy_name=cfg.strategy_name,
+            strategy_conditions=cfg.strategy_conditions,
+            passed=cfg.passed,
+            issue_num=cfg.issue_num,
+            output_path=panel_path,
+            auto_open=False,
+        )
+
+        # 社媒卡片
+        cards_path = str(output_dir / "cards.html")
+        generate_social_cards(
+            result_train=context["result_train"],
+            result_val=context["result_val"],
+            result_test=context["result_test"],
+            signal_type=cfg.signal_type,
+            strategy_name=cfg.strategy_name,
+            strategy_conditions=cfg.strategy_conditions,
+            passed=cfg.passed,
+            insight=cfg.insight,
+            cover_type=cfg.cover_type,
+            cover_description=cfg.cover_description,
+            issue_num=cfg.issue_num,
+            output_path=cards_path,
+            auto_open=False,
+            insight_title=cfg.insight_title,
+            summary=cfg.summary,
+            findings=context.get("findings", []),
+            benchmark_bars=context.get("szzz_bars"),
+        )
+        context["panel_path"] = panel_path
+        context["cards_path"] = cards_path
         return context
 
 
 class RenderWechatStage(Stage):
-    """Stage 6b: 公众号渲染。"""
+    """Stage 6b: 公众号Markdown文章 + 图表。"""
 
     @property
     def name(self) -> str:
         return "wechat"
 
     def run(self, context: dict, **kwargs) -> dict:
-        # 占位：渲染逻辑在Phase 5完善
+        from pathlib import Path
+        import pandas as pd
+        from content.wechat.article import render_article
+        from content.wechat.charts import plot_nav_comparison
+
+        cfg = context["strategy_config"]
+        output_dir = Path(f"output/ep{cfg.issue_num:02d}-{context['strategy_key']}")
+        output_dir.mkdir(parents=True, exist_ok=True)
+        charts_dir = output_dir / "charts"
+        charts_dir.mkdir(parents=True, exist_ok=True)
+
+        # NAV曲线图
+        results = [context["result_train"], context["result_val"], context["result_test"]]
+        all_nav = pd.concat([r.daily_nav for r in results])
+
+        benchmark = context.get("szzz_bars")
+        benchmark_nav = None
+        if benchmark is not None and "close" in benchmark.columns:
+            benchmark_nav = benchmark.set_index("date")["close"]
+            benchmark_nav = benchmark_nav / benchmark_nav.iloc[0]
+
+        nav_chart_path = str(charts_dir / "nav_comparison.png")
+        plot_nav_comparison(all_nav, benchmark_nav, nav_chart_path)
+
+        # 渲染Markdown文章
+        article_data = {
+            "strategy_name": cfg.strategy_name,
+            "strategy_conditions": cfg.strategy_conditions,
+            "signal_type": cfg.signal_type,
+            "findings": context.get("findings", []),
+            "metrics_list": context.get("metrics_list", []),
+            "nav_chart_path": nav_chart_path,
+        }
+        article_md = render_article(article_data)
+        article_path = output_dir / "wechat_article.md"
+        article_path.write_text(article_md, encoding="utf-8")
+        context["article_path"] = str(article_path)
         return context
 
 
