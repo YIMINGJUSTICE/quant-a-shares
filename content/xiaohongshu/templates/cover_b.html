@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+}
+.cover-card {
+  width: 390px;
+  height: 520px;
+  background: #fffbf5;
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.top-bar {
+  height: 6px;
+  background: linear-gradient(90deg, #ea580c, #f97316, #fbbf24, #f59e0b);
+  flex-shrink: 0;
+}
+.cover-inner {
+  padding: 28px 28px 24px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.cover-eyebrow {
+  font-size: 10px; font-weight: 700; color: #c2773a;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  margin-bottom: 16px;
+}
+.cover-question {
+  font-size: 28px; font-weight: 900; color: #1a1008;
+  line-height: 1.25; margin-bottom: 12px;
+}
+.cover-context {
+  font-size: 13px; color: #92714a; line-height: 1.75;
+}
+.strategies-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.strategies-label {
+  font-size: 10px; font-weight: 700; color: #c2773a;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.strategy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  background: #fff7ed;
+  border: 1.5px solid #fed7aa;
+  border-radius: 12px;
+}
+.strategy-row-name {
+  font-size: 14px; font-weight: 700; color: #1a1008; flex: 1;
+}
+.strategy-row-result {
+  font-size: 15px; font-weight: 900; margin-right: 12px;
+}
+.strategy-row-result.fail { color: #ef4444; }
+.strategy-row-result.pass { color: #16a34a; }
+.badge {
+  font-size: 11px; font-weight: 700;
+  padding: 3px 10px; border-radius: 20px;
+}
+.badge.fail { background: #fee2e2; color: #ef4444; border: 1px solid #fca5a5; }
+.badge.pass { background: #dcfce7; color: #16a34a; border: 1px solid #86efac; }
+.cover-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding-top: 16px; border-top: 1.5px solid #fde68a;
+}
+.brand { font-size: 12px; font-weight: 800; color: #f97316; letter-spacing: 0.04em; }
+.swipe-hint { font-size: 11px; color: #d4a574; }
+</style>
+</head>
+<body>
+<div class="cover-card">
+  <div class="top-bar"></div>
+  <div class="cover-inner">
+    <div>
+      <div class="cover-eyebrow">量化验证室 · 第{{ issue_num }}期</div>
+      <div class="cover-question">两个选股策略<br>3年真实数据验证</div>
+      <div class="cover-context">用 BaoStock 全量 A 股回测，告诉你哪个能跑赢市场</div>
+    </div>
+    <div class="strategies-block">
+      <div class="strategies-label">本期验证策略</div>
+      <div class="strategy-row">
+        <span class="strategy-row-name">{{ strategy_1_name }}</span>
+        <span class="strategy-row-result {% if strategy_1_pass %}pass{% else %}fail{% endif %}">{{ strategy_1_result }}</span>
+        <span class="badge {% if strategy_1_pass %}pass{% else %}fail{% endif %}">{% if strategy_1_pass %}通过{% else %}未通过{% endif %}</span>
+      </div>
+      <div class="strategy-row">
+        <span class="strategy-row-name">{{ strategy_2_name }}</span>
+        <span class="strategy-row-result {% if strategy_2_pass %}pass{% else %}fail{% endif %}">{{ strategy_2_result }}</span>
+        <span class="badge {% if strategy_2_pass %}pass{% else %}fail{% endif %}">{% if strategy_2_pass %}通过{% else %}未通过{% endif %}</span>
+      </div>
+    </div>
+    <div class="cover-footer">
+      <div class="brand">量化验证室</div>
+      <div class="swipe-hint">滑动查看完整报告 →</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

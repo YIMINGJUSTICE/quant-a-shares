@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+               "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+.card {
+  width: 390px; height: 520px;
+  background: #FFFFFF; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.top-bar { height: 4px; background: #FF6500; flex-shrink: 0; }
+.body {
+  flex: 1; display: flex; flex-direction: column;
+  padding: 14px 18px 0; overflow: hidden; min-height: 0;
+}
+.meta-row {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 6px;
+}
+.signal-tag {
+  font-size: 9px; font-weight: 700; color: #FF6500;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  background: #FFF3EC; border-radius: 4px; padding: 2px 7px;
+}
+.issue-badge {
+  font-size: 9px; font-weight: 700; color: #AEAEB2;
+  border: 1.5px solid #E5E5EA; border-radius: 20px; padding: 2px 8px;
+}
+.card-title {
+  font-size: 17px; font-weight: 900; color: #1D1D1F;
+  letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 2px;
+}
+.card-subtitle {
+  font-size: 9px; font-weight: 400; color: #AEAEB2;
+  letter-spacing: 0.03em; margin-bottom: 10px;
+}
+
+/* 表格容器 */
+.table-wrap {
+  flex: 1; min-height: 0; overflow: hidden;
+}
+.cmp-table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  table-layout: fixed;
+}
+
+/* 表头行 */
+.cmp-table th {
+  font-size: 9px; font-weight: 700; color: #6E6E73;
+  letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 0 0 8px;
+  text-align: center;
+}
+.cmp-table th:first-child { text-align: left; width: 90px; }
+
+/* 表头分隔线 */
+.header-divider td {
+  height: 1px; background: #E5E5EA; padding: 0;
+}
+
+/* 数据行 */
+.cmp-table .data-row td {
+  padding: 9px 4px;
+  vertical-align: middle;
+  border-bottom: 1px solid #F5F5F7;
+}
+.cmp-table .data-row td:first-child {
+  padding-left: 0;
+}
+
+/* 策略名称列 */
+.strategy-name {
+  font-size: 11.5px; font-weight: 800; color: #1D1D1F;
+  line-height: 1.2;
+}
+.strategy-sub {
+  font-size: 9px; font-weight: 500; color: #AEAEB2;
+  margin-top: 2px;
+}
+.strategy-tag {
+  display: inline-block;
+  font-size: 8px; font-weight: 700;
+  padding: 1px 5px; border-radius: 3px;
+  margin-top: 3px;
+}
+.tag-all   { background: #F2F2F7; color: #6E6E73; }
+.tag-above { background: #E8F8EE; color: #1C7C3C; }
+.tag-below { background: #FFF1F0; color: #C0392B; }
+
+/* 数据单元格 */
+.data-cell {
+  background: #F8F8FA;
+  border-radius: 8px;
+  padding: 7px 6px;
+  text-align: center;
+}
+.data-cell.pos { background: #EFF9F3; }
+.data-cell.neg { background: #FFF2F1; }
+
+.cell-wr {
+  font-size: 9px; font-weight: 500; color: #8E8E93;
+  margin-bottom: 3px;
+}
+.cell-ret {
+  font-size: 15px; font-weight: 900; line-height: 1;
+}
+.cell-ret.pos { color: #1C7C3C; }
+.cell-ret.neg { color: #C0392B; }
+
+/* 结论框 */
+.conclusion-box {
+  background: #FFF8F2; border: 1px solid #FFD4B2;
+  border-radius: 10px; padding: 10px 14px;
+  margin-top: 10px; flex-shrink: 0;
+}
+.conclusion-label {
+  font-size: 9px; font-weight: 800; color: #FF6500;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.conclusion-text {
+  font-size: 11px; font-weight: 400; color: #3A3A3C;
+  line-height: 1.6;
+}
+.conclusion-text strong { font-weight: 700; color: #1D1D1F; }
+
+/* 底部 */
+.card-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 7px 0 10px; border-top: 1px solid #F2F2F2; flex-shrink: 0;
+}
+.footer-hint { font-size: 9px; font-weight: 500; color: #AEAEB2; }
+.footer-brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="meta-row">
+      <div class="signal-tag">水上vs水下对比</div>
+      <div class="issue-badge">第 {{ issue_num }} 期</div>
+    </div>
+    <div class="card-title">{{ card_title }}</div>
+    <div class="card-subtitle">{{ card_subtitle }}</div>
+
+    <div class="table-wrap">
+      <table class="cmp-table">
+        <thead>
+          <tr>
+            <th></th>
+            {% for h in year_headers %}
+            <th>{{ h }}</th>
+            {% endfor %}
+          </tr>
+          <tr class="header-divider">
+            <td colspan="{{ year_headers|length + 1 }}"></td>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr class="data-row">
+            <td>
+              <div class="strategy-name">{{ row.label }}</div>
+              {% if row.sublabel %}
+              <div class="strategy-sub">{{ row.sublabel }}</div>
+              {% endif %}
+              <span class="strategy-tag {{ row.tag_class }}">{{ row.tag }}</span>
+            </td>
+            {% for cell in row.cells %}
+            <td>
+              <div class="data-cell {% if cell.positive %}pos{% else %}neg{% endif %}">
+                <div class="cell-wr">胜率{{ cell.win_rate }}</div>
+                <div class="cell-ret {% if cell.positive %}pos{% else %}neg{% endif %}">{{ cell.mean_ret }}</div>
+              </div>
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if conclusion_text %}
+    <div class="conclusion-box">
+      <div class="conclusion-label">⚡ 数据结论</div>
+      <div class="conclusion-text">{{ conclusion_text }}</div>
+    </div>
+    {% endif %}
+
+  </div>
+  <div class="card-footer">
+    <div class="footer-hint">零成本 · 持仓{{ hold_days }}日 · 2022–2024</div>
+    <div class="footer-brand">量化验证室</div>
+  </div>
+</div>
+</body>
+</html>

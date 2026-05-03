@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+}
+.strategy-card {
+  width: 390px;
+  background: #fffbf5;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.top-bar {
+  height: 6px;
+  background: linear-gradient(90deg, #ea580c, #f97316, #fbbf24, #f59e0b);
+}
+.card-inner { padding: 22px 24px 0; }
+.card-header {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  margin-bottom: 16px;
+}
+.card-signal { font-size: 10px; font-weight: 700; color: #c2773a; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 5px; }
+.card-name { font-size: 18px; font-weight: 900; color: #1a1008; line-height: 1.3; }
+.card-sub { font-size: 11px; color: #c2773a; margin-top: 3px; }
+.verdict {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 800;
+  padding: 6px 12px; border-radius: 100px;
+  white-space: nowrap; flex-shrink: 0;
+  background: #fee2e2; color: #ef4444;
+}
+.verdict.pass { background: #dcfce7; color: #16a34a; }
+
+/* 三段年份芯片 */
+.year-row { display: flex; gap: 8px; margin-bottom: 14px; }
+.year-chip {
+  flex: 1; text-align: center; padding: 8px 4px;
+  background: #fff7ed; border-radius: 10px; border: 1.5px solid #fed7aa;
+}
+.yr { font-size: 9px; font-weight: 700; color: #c2773a; margin-bottom: 3px; }
+.yr-val { font-size: 15px; font-weight: 900; }
+.yr-val.bad { color: #ef4444; }
+.yr-val.ok { color: #16a34a; }
+.yr-wr { font-size: 9px; color: #c2773a; margin-top: 2px; }
+
+/* 四格指标 */
+.metrics { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 7px; margin-bottom: 14px; }
+.metric {
+  padding: 9px 6px; border-radius: 10px; text-align: center;
+  background: #fff7ed; border: 1px solid #fed7aa;
+}
+.metric-label { font-size: 9px; color: #c2773a; margin-bottom: 3px; }
+.metric-value { font-size: 16px; font-weight: 900; color: #1a1008; }
+.metric-value.bad { color: #ef4444; }
+.metric-value.neutral { color: #f97316; }
+
+/* 净值曲线 */
+.chart-section { margin-bottom: 14px; }
+.chart-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 8px;
+}
+.chart-title { font-size: 10px; font-weight: 700; color: #c2773a; letter-spacing: 0.06em; text-transform: uppercase; }
+.chart-meta { font-size: 10px; color: #d4a574; }
+.chart-wrap {
+  background: #fff7ed; border-radius: 12px; border: 1.5px solid #fed7aa;
+  padding: 12px 12px 8px; height: 96px; position: relative;
+}
+
+/* 结论 */
+.insight {
+  font-size: 12px; color: #92714a; line-height: 1.75;
+  background: #fff7ed; border-radius: 10px;
+  padding: 12px 14px; border-left: 4px solid #f97316;
+  margin-bottom: 16px;
+}
+.insight strong { color: #1a1008; }
+.insight .highlight { color: #ef4444; font-weight: 700; }
+
+/* 底部 */
+.card-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 24px 14px;
+  border-top: 1.5px solid #fde68a;
+  background: #fffbf5;
+}
+.footer-meta { font-size: 9px; color: #d4a574; line-height: 1.6; }
+.footer-brand { font-size: 12px; font-weight: 800; color: #f97316; }
+</style>
+</head>
+<body>
+<div class="strategy-card">
+  <div class="top-bar"></div>
+  <div class="card-inner">
+
+    <div class="card-header">
+      <div>
+        <div class="card-signal">策略验证 · {{ signal_type }}</div>
+        <div class="card-name">{{ strategy_name }}</div>
+        <div class="card-sub">{{ strategy_conditions }}</div>
+      </div>
+      <div class="verdict {% if passed %}pass{% endif %}">
+        {% if passed %}✓ 通过{% else %}❌ 未通过{% endif %}
+      </div>
+    </div>
+
+    <div class="year-row">
+      <div class="year-chip">
+        <div class="yr">{{ year_1_label }}</div>
+        <div class="yr-val {% if year_1_bad %}bad{% else %}ok{% endif %}">{{ year_1_annual }}</div>
+        <div class="yr-wr">胜率 {{ year_1_wr }}</div>
+      </div>
+      <div class="year-chip">
+        <div class="yr">{{ year_2_label }}</div>
+        <div class="yr-val {% if year_2_bad %}bad{% else %}ok{% endif %}">{{ year_2_annual }}</div>
+        <div class="yr-wr">胜率 {{ year_2_wr }}</div>
+      </div>
+      <div class="year-chip">
+        <div class="yr">{{ year_3_label }}</div>
+        <div class="yr-val {% if year_3_bad %}bad{% else %}ok{% endif %}">{{ year_3_annual }}</div>
+        <div class="yr-wr">胜率 {{ year_3_wr }}</div>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">平均胜率</div>
+        <div class="metric-value {% if is_bad_wr %}bad{% endif %}">{{ avg_win_rate }}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">最大回撤</div>
+        <div class="metric-value {% if is_bad_dd %}bad{% endif %}">{{ max_drawdown }}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">夏普比率</div>
+        <div class="metric-value {% if is_bad_sharpe %}bad{% endif %}">{{ sharpe }}</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">交易笔/年</div>
+        <div class="metric-value neutral">{{ trades_per_year }}</div>
+      </div>
+    </div>
+
+    <div class="chart-section">
+      <div class="chart-header">
+        <div class="chart-title">净值曲线 · 2024 样本外</div>
+        <div class="chart-meta">初始 100万 · T+1买入 · 万五手续费</div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="navChart"></canvas>
+      </div>
+    </div>
+
+    <div class="insight">{{ insight }}</div>
+
+  </div>
+  <div class="card-footer">
+    <div class="footer-meta">
+      数据：{{ data_source }}<br>
+      {{ universe }}
+    </div>
+    <div class="footer-brand">量化验证室</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+(function() {
+  const data = {{ nav_data_json }};
+  const labels = {{ nav_labels_json }};
+  if (!data || data.length === 0) return;
+
+  const color = "{{ nav_color }}";
+  const fillColor = color === "#16a34a" ? "rgba(22,163,74,0.07)" : "rgba(239,68,68,0.07)";
+
+  new Chart(document.getElementById("navChart"), {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{
+        data,
+        borderColor: color,
+        backgroundColor: fillColor,
+        borderWidth: 2,
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: {
+        x: {
+          display: true,
+          ticks: { color: "#d4a574", font: { size: 9 }, maxRotation: 0 },
+          grid: { color: "rgba(254,215,170,0.3)" },
+          border: { display: false }
+        },
+        y: {
+          display: true,
+          ticks: { color: "#d4a574", font: { size: 9 }, callback: v => v.toFixed(2) },
+          grid: { color: "rgba(254,215,170,0.3)" },
+          border: { display: false }
+        }
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>

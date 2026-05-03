@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+               "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+.card {
+  width: 390px;
+  height: 520px;
+  background: #FFFFFF;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.top-bar { height: 4px; background: #FF6500; flex-shrink: 0; }
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 0;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* 头部 */
+.tag {
+  font-size: 9px; font-weight: 700; color: #FF6500;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  background: #FFF3EC; border-radius: 4px;
+  padding: 2px 7px; display: inline-block; margin-bottom: 6px;
+}
+.title {
+  font-size: 20px; font-weight: 900; color: #1D1D1F;
+  letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 6px;
+}
+.subtitle {
+  font-size: 11px; font-weight: 400; color: #6E6E73;
+  line-height: 1.6; margin-bottom: 12px;
+}
+
+/* 图表区 */
+.chart-container {
+  flex: 1;
+  background: #F8F8F8;
+  border: 1px solid #E5E5EA;
+  border-radius: 12px;
+  padding: 10px 12px 6px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+.chart-title {
+  font-size: 8.5px; font-weight: 700; color: #8E8E93;
+  letter-spacing: 0.06em; text-transform: uppercase;
+  margin-bottom: 4px; flex-shrink: 0;
+}
+
+/* 双面板容器 */
+.chart-panels {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+.chart-panel-price { flex: 0 0 48%; min-height: 0; }
+.chart-panel-indicator { flex: 0 0 44%; min-height: 0; }
+.canvas-wrap { width: 100%; height: 100%; }
+
+/* 信号标注 */
+.signal-badge {
+  position: absolute;
+  background: #FF6500;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* 底部 */
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 20px 12px;
+  border-top: 1px solid #F2F2F2;
+  flex-shrink: 0;
+}
+.footer-hint { font-size: 9px; font-weight: 500; color: #AEAEB2; }
+.footer-brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+
+/* 图例行 */
+.legend-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+.legend-item { display: flex; align-items: center; gap: 4px; }
+.legend-line {
+  width: 16px; height: 2px; border-radius: 1px;
+}
+.legend-label {
+  font-size: 8px; font-weight: 600; color: #8E8E93;
+  letter-spacing: 0.04em;
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="tag">小白必读 · 策略科普</div>
+    <div class="title">{{ explainer_title }}</div>
+    <div class="subtitle">{{ explainer_body }}</div>
+
+    <div class="chart-container">
+      <div class="chart-title">{{ chart_label }}</div>
+
+      <!-- 图例 -->
+      <div class="legend-row" id="legendRow"></div>
+
+      <div class="chart-panels">
+        <div class="chart-panel-price">
+          <canvas id="priceChart"></canvas>
+        </div>
+        <div class="chart-panel-indicator">
+          <canvas id="indicatorChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <div class="card-footer">
+    <div class="footer-hint">↓ 下一张看真实3年回测数据</div>
+    <div class="footer-brand">量化验证室</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  const CHART_TYPE = "{{ chart_type }}";
+
+  // ── 合成数据生成 ──────────────────────────────────────────────────────────
+  // 使用固定的伪随机序列，确保每次渲染结果相同
+  function prng(seed) {
+    let s = seed;
+    return function () {
+      s = (s * 1664525 + 1013904223) & 0xffffffff;
+      return (s >>> 0) / 0xffffffff;
+    };
+  }
+
+  function generatePrices(n, startVal, trend, noise, seed) {
+    const r = prng(seed);
+    const prices = [startVal];
+    for (let i = 1; i < n; i++) {
+      prices.push(prices[i - 1] + trend + (r() - 0.5) * noise);
+    }
+    return prices;
+  }
+
+  function ema(data, span) {
+    const k = 2 / (span + 1);
+    const result = [data[0]];
+    for (let i = 1; i < data.length; i++) {
+      result.push(data[i] * k + result[i - 1] * (1 - k));
+    }
+    return result;
+  }
+
+  function rollingMean(data, window) {
+    return data.map((_, i) => {
+      if (i < window - 1) return null;
+      const slice = data.slice(i - window + 1, i + 1);
+      return slice.reduce((a, b) => a + b, 0) / slice.length;
+    });
+  }
+
+  // ── 图表配置工厂 ──────────────────────────────────────────────────────────
+  const N = 50;
+  const labels = Array.from({ length: N }, (_, i) => i + 1);
+
+  function buildMACDCharts() {
+    // 价格：前20下跌，20-35盘整，35后反弹
+    const prices = [];
+    let p = 12.0;
+    const r1 = prng(42);
+    for (let i = 0; i < N; i++) {
+      const bias = i < 20 ? -0.08 : i < 35 ? 0.0 : 0.12;
+      p += bias + (r1() - 0.5) * 0.25;
+      prices.push(+p.toFixed(3));
+    }
+    const ema12 = ema(prices, 12);
+    const ema26 = ema(prices, 26);
+    const dif   = ema12.map((v, i) => +(v - ema26[i]).toFixed(4));
+    const dea   = ema(dif, 9);
+    const hist  = dif.map((v, i) => +(v - dea[i]).toFixed(4));
+
+    // 找金叉位置（DIF 上穿 DEA）
+    let crossIdx = -1;
+    for (let i = 1; i < dif.length; i++) {
+      if (dif[i - 1] <= dea[i - 1] && dif[i] > dea[i]) { crossIdx = i; break; }
+    }
+
+    // 图例
+    document.getElementById("legendRow").innerHTML = `
+      <div class="legend-item"><div class="legend-line" style="background:#1D1D1F"></div><span class="legend-label">价格</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#FF6500"></div><span class="legend-label">DIF</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#5E5CE6"></div><span class="legend-label">DEA</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#30D158;height:6px;border-radius:2px"></div><span class="legend-label">柱状</span></div>
+    `;
+
+    // 金叉竖线插件（showLabel=true 时在价格图顶部显示文字注释）
+    const crossLinePlugin = (idx, showLabel) => ({
+      id: "crossLine" + (showLabel ? "L" : "S"),
+      afterDatasetsDraw(chart) {
+        if (idx < 0) return;
+        const { ctx, chartArea, scales } = chart;
+        const x = scales.x.getPixelForValue(idx);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+        ctx.strokeStyle = "#FF6500";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 2]);
+        ctx.stroke();
+        if (showLabel) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#FF6500";
+          ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText("金叉！买入↑", x, chartArea.top + 4);
+        }
+        ctx.restore();
+      }
+    });
+
+    const xOpts = (ticks) => ({
+      ticks: {
+        color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+        autoSkip: true, maxTicksLimit: 6,
+        callback: ticks ? v => labels[v] : () => null,
+      },
+      grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false },
+    });
+
+    // 价格图（显示注释标签）
+    new Chart(document.getElementById("priceChart"), {
+      type: "line",
+      plugins: [crossLinePlugin(crossIdx, true)],
+      data: {
+        labels,
+        datasets: [{
+          data: prices, borderColor: "#1D1D1F", borderWidth: 1.8,
+          backgroundColor: "rgba(29,29,31,0.07)", fill: true,
+          tension: 0.3, pointRadius: 0,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: xOpts(false),
+          y: {
+            ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 3,
+              callback: v => "¥" + v.toFixed(1) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false },
+          },
+        },
+      },
+    });
+
+    // MACD图（竖线不带文字）
+    const barColors = hist.map(v => v >= 0 ? "rgba(48,209,88,0.75)" : "rgba(255,59,48,0.75)");
+    new Chart(document.getElementById("indicatorChart"), {
+      type: "bar",
+      plugins: [crossLinePlugin(crossIdx, false), {
+        id: "lines",
+        afterDatasetsDraw(chart) {
+          const { ctx, scales, chartArea } = chart;
+          const x = scales.x;
+          const y = scales.y;
+          [[dif, "#FF6500"], [dea, "#5E5CE6"]].forEach(([data, color]) => {
+            ctx.save();
+            ctx.beginPath();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            data.forEach((v, i) => {
+              const px = x.getPixelForValue(i);
+              const py = y.getPixelForValue(v);
+              i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+            });
+            ctx.stroke();
+            ctx.restore();
+          });
+          // 金叉标注
+          if (crossIdx >= 0) {
+            const px = x.getPixelForValue(crossIdx);
+            const py = y.getPixelForValue(dif[crossIdx]);
+            ctx.save();
+            ctx.fillStyle = "#FF6500";
+            ctx.beginPath();
+            ctx.arc(px, py, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fff";
+            ctx.font = "bold 6px sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("×", px, py);
+            ctx.restore();
+          }
+        }
+      }],
+      data: {
+        labels,
+        datasets: [{
+          data: hist, backgroundColor: barColors,
+          barPercentage: 0.6, categoryPercentage: 0.9,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: xOpts(true),
+          y: {
+            ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 3,
+              callback: v => v.toFixed(2) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false },
+          },
+        },
+      },
+    });
+  }
+
+  function buildMACrossCharts() {
+    const prices = [];
+    let p = 10.0;
+    const r = prng(99);
+    // 先下跌，后强势上涨
+    for (let i = 0; i < N; i++) {
+      const bias = i < 22 ? -0.05 : 0.14;
+      p += bias + (r() - 0.5) * 0.2;
+      prices.push(+p.toFixed(3));
+    }
+    const ma5  = rollingMean(prices, 5);
+    const ma20 = rollingMean(prices, 20);
+
+    // 找金叉
+    let crossIdx = -1;
+    for (let i = 1; i < prices.length; i++) {
+      if (ma5[i - 1] !== null && ma20[i - 1] !== null &&
+          ma5[i] !== null && ma20[i] !== null &&
+          ma5[i - 1] <= ma20[i - 1] && ma5[i] > ma20[i]) {
+        crossIdx = i; break;
+      }
+    }
+
+    document.getElementById("legendRow").innerHTML = `
+      <div class="legend-item"><div class="legend-line" style="background:#1D1D1F"></div><span class="legend-label">价格</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#FF6500"></div><span class="legend-label">MA5</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#5E5CE6"></div><span class="legend-label">MA20</span></div>
+    `;
+
+    const crossLinePlugin = {
+      id: "crossLine",
+      afterDatasetsDraw(chart) {
+        if (crossIdx < 0) return;
+        const { ctx, chartArea, scales } = chart;
+        const x = scales.x.getPixelForValue(crossIdx);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+        ctx.strokeStyle = "#FF6500"; ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 2]); ctx.stroke();
+        // 注释
+        ctx.fillStyle = "#FF6500";
+        ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText("金叉买入↑", x, chartArea.top + 4);
+        ctx.restore();
+      }
+    };
+
+    new Chart(document.getElementById("priceChart"), {
+      type: "line",
+      plugins: [crossLinePlugin],
+      data: {
+        labels,
+        datasets: [
+          { data: prices, borderColor: "#1D1D1F", borderWidth: 1.8,
+            backgroundColor: "rgba(29,29,31,0.07)", fill: true,
+            tension: 0.3, pointRadius: 0 },
+          { data: ma5,   borderColor: "#FF6500",  borderWidth: 1.5,
+            fill: false, tension: 0.3, pointRadius: 0, borderDash: [] },
+          { data: ma20,  borderColor: "#5E5CE6",  borderWidth: 1.5,
+            fill: false, tension: 0.3, pointRadius: 0 },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: {
+            ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6 },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false },
+          },
+          y: {
+            ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 4,
+              callback: v => "¥" + v.toFixed(1) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false },
+          },
+        },
+      },
+    });
+
+    // 下方面板用空canvas（保持布局一致，显示"无辅助指标"说明）
+    const ctx2 = document.getElementById("indicatorChart").getContext("2d");
+    ctx2.fillStyle = "rgba(0,0,0,0)";
+    ctx2.fillRect(0, 0, 0, 0);
+    document.getElementById("indicatorChart").style.display = "none";
+    document.querySelector(".chart-panel-price").style.flex = "1";
+  }
+
+  function buildBreakoutCharts() {
+    const prices = [];
+    let p = 10.0;
+    const r = prng(77);
+    // 前30日在10-10.5震荡，第31日突破到11+
+    for (let i = 0; i < N; i++) {
+      if (i < 32) {
+        p += (r() - 0.5) * 0.15;
+        p = Math.max(9.5, Math.min(10.6, p));
+      } else {
+        p += 0.12 + (r() - 0.5) * 0.18;
+      }
+      prices.push(+p.toFixed(3));
+    }
+
+    // 前20日最高收盘
+    const high20 = prices.map((_, i) => {
+      if (i < 20) return null;
+      return Math.max(...prices.slice(i - 20, i));
+    });
+
+    const breakoutIdx = prices.findIndex((v, i) => high20[i] !== null && v > high20[i] * 1.005);
+
+    // 合成成交量：前期低量震荡，突破日放量2-3倍，之后维持中量
+    const r2 = prng(88);
+    const volumes = prices.map((_, i) => {
+      const base = 500 + r2() * 200;
+      if (i === breakoutIdx) return +(base * 2.8).toFixed(0);   // 放量突破
+      if (i > breakoutIdx)   return +(base * 1.4 + r2() * 150).toFixed(0);
+      return +(base + r2() * 100).toFixed(0);
+    });
+
+    document.getElementById("legendRow").innerHTML = `
+      <div class="legend-item"><div class="legend-line" style="background:#1D1D1F"></div><span class="legend-label">价格</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#FF9F0A;height:1px"></div><span class="legend-label">20日高点</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#30D158;height:6px;border-radius:2px"></div><span class="legend-label">成交量</span></div>
+    `;
+
+    // 竖线插件（价格图顶部显示注释）
+    const breakoutLinePlugin = (showLabel) => ({
+      id: "bkLine" + (showLabel ? "L" : "S"),
+      afterDatasetsDraw(chart) {
+        if (breakoutIdx < 0) return;
+        const { ctx, chartArea, scales } = chart;
+        const x = scales.x.getPixelForValue(breakoutIdx);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+        ctx.strokeStyle = "#FF6500"; ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 2]); ctx.stroke();
+        if (showLabel) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#FF6500";
+          ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText("突破！买入↑", x, chartArea.top + 4);
+        }
+        ctx.restore();
+      }
+    });
+
+    // 价格图（上方，带注释）
+    new Chart(document.getElementById("priceChart"), {
+      type: "line",
+      plugins: [breakoutLinePlugin(true)],
+      data: {
+        labels,
+        datasets: [
+          { data: prices, borderColor: "#1D1D1F", borderWidth: 1.8,
+            backgroundColor: "rgba(29,29,31,0.07)", fill: true,
+            tension: 0.2, pointRadius: 0 },
+          { data: high20, borderColor: "#FF9F0A", borderWidth: 1.2,
+            fill: false, tension: 0, pointRadius: 0, borderDash: [4, 2] },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6, callback: () => null },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 3,
+              callback: v => "¥" + v.toFixed(1) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+
+    // 成交量图（下方，突破日高亮橙色）
+    const volColors = volumes.map((_, i) =>
+      i === breakoutIdx ? "#FF6500" : "rgba(48,209,88,0.65)"
+    );
+    new Chart(document.getElementById("indicatorChart"), {
+      type: "bar",
+      plugins: [breakoutLinePlugin(false)],
+      data: {
+        labels,
+        datasets: [{ data: volumes, backgroundColor: volColors,
+          barPercentage: 0.7, categoryPercentage: 0.9 }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6 },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 3,
+              callback: v => (v/1000).toFixed(0) + "k" },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+  }
+
+  function buildLimitUpCharts() {
+    const closes = [];
+    let p = 10.0;
+    const r = prng(55);
+    for (let i = 0; i < N; i++) {
+      if (i === 28) p *= 1.10;  // 涨停日
+      else p += (r() - 0.5) * 0.12;
+      p = Math.max(p, 8);
+      closes.push(+p.toFixed(3));
+    }
+
+    const limitUpIdx = 28;
+    const barColors = closes.map((v, i) => {
+      if (i === limitUpIdx) return "#FF3B30";
+      return closes[i] >= (closes[i - 1] || closes[i]) ? "rgba(255,59,48,0.5)" : "rgba(48,209,88,0.5)";
+    });
+
+    document.getElementById("legendRow").innerHTML = `
+      <div class="legend-item"><div class="legend-line" style="background:#FF3B30;height:6px;border-radius:2px"></div><span class="legend-label">涨幅</span></div>
+    `;
+
+    const limitPlugin = {
+      id: "limit",
+      afterDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const x = scales.x.getPixelForValue(limitUpIdx);
+        ctx.save();
+        ctx.fillStyle = "#FF3B30";
+        ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText("涨停！打板买入", x, chartArea.top + 4);
+        ctx.restore();
+      }
+    };
+
+    new Chart(document.getElementById("priceChart"), {
+      type: "bar",
+      plugins: [limitPlugin],
+      data: {
+        labels,
+        datasets: [{
+          data: closes.map((v, i) => i === 0 ? 0 : +((v - closes[i-1])/closes[i-1]*100).toFixed(2)),
+          backgroundColor: barColors,
+          barPercentage: 0.7, categoryPercentage: 0.9,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6 },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 4,
+              callback: v => v.toFixed(1) + "%" },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+
+    document.getElementById("indicatorChart").style.display = "none";
+    document.querySelector(".chart-panel-price").style.flex = "1";
+  }
+
+  function buildPullbackCharts() {
+    const prices = [];
+    let p = 10.0;
+    const r = prng(33);
+    for (let i = 0; i < N; i++) {
+      const bias = i < 20 ? 0.08 : i < 32 ? -0.05 : 0.09;
+      p += bias + (r() - 0.5) * 0.18;
+      prices.push(+p.toFixed(3));
+    }
+    const ma20 = rollingMean(prices, 20);
+    const pullbackIdx = 31;
+
+    document.getElementById("legendRow").innerHTML = `
+      <div class="legend-item"><div class="legend-line" style="background:#1D1D1F"></div><span class="legend-label">价格</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#5E5CE6"></div><span class="legend-label">MA20</span></div>
+    `;
+
+    const pullbackPlugin = {
+      id: "pullback",
+      afterDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const x = scales.x.getPixelForValue(pullbackIdx);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+        ctx.strokeStyle = "#FF6500"; ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 2]); ctx.stroke();
+        ctx.fillStyle = "#FF6500";
+        ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText("缩量回调买入↑", x, chartArea.top + 4);
+        ctx.restore();
+      }
+    };
+
+    new Chart(document.getElementById("priceChart"), {
+      type: "line",
+      plugins: [pullbackPlugin],
+      data: {
+        labels,
+        datasets: [
+          { data: prices, borderColor: "#1D1D1F", borderWidth: 1.8,
+            backgroundColor: "rgba(29,29,31,0.07)", fill: true,
+            tension: 0.3, pointRadius: 0 },
+          { data: ma20, borderColor: "#5E5CE6", borderWidth: 1.5,
+            fill: false, tension: 0.3, pointRadius: 0 },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6 },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 4,
+              callback: v => "¥" + v.toFixed(1) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+
+    document.getElementById("indicatorChart").style.display = "none";
+    document.querySelector(".chart-panel-price").style.flex = "1";
+  }
+
+  function buildOversoldCharts() {
+    // 上方：价格折线（连跌3天然后小幅反弹）
+    const prices = [];
+    let p = 12.0;
+    const r = prng(61);
+    for (let i = 0; i < N; i++) {
+      // 第26-28日连续明显下跌（模拟连跌3天），之后震荡
+      if (i >= 26 && i <= 28) {
+        p -= 0.35 + r() * 0.15;   // 每天跌约2-3%
+      } else {
+        const bias = i < 26 ? 0.04 : 0.02;
+        p += bias + (r() - 0.5) * 0.18;
+      }
+      p = Math.max(p, 8);
+      prices.push(+p.toFixed(3));
+    }
+
+    const buyIdx = 29;  // T+1买入点（连跌3天后次日开盘）
+
+    // 下方：每日涨跌幅柱状图
+    const pctChanges = prices.map((v, i) => {
+      if (i === 0) return 0;
+      return +((v - prices[i - 1]) / prices[i - 1] * 100).toFixed(2);
+    });
+
+    document.getElementById("legendRow").innerHTML = `
+      <div class="legend-item"><div class="legend-line" style="background:#1D1D1F"></div><span class="legend-label">价格</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#FF3B30;height:6px;border-radius:2px"></div><span class="legend-label">连跌3天</span></div>
+    `;
+
+    const buyPlugin = (showLabel) => ({
+      id: "buyLine" + (showLabel ? "L" : "S"),
+      afterDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const x = scales.x.getPixelForValue(buyIdx);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+        ctx.strokeStyle = "#FF6500"; ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 2]); ctx.stroke();
+        if (showLabel) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#FF6500";
+          ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText("T+1买入↑", x, chartArea.top + 4);
+        }
+        ctx.restore();
+      }
+    });
+
+    new Chart(document.getElementById("priceChart"), {
+      type: "line",
+      plugins: [buyPlugin(true)],
+      data: {
+        labels,
+        datasets: [{
+          data: prices, borderColor: "#1D1D1F", borderWidth: 1.8,
+          backgroundColor: "rgba(29,29,31,0.07)", fill: true,
+          tension: 0.3, pointRadius: 0,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6, callback: () => null },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 3,
+              callback: v => "¥" + v.toFixed(1) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+
+    // 下方：每日涨跌幅柱（26-28日高亮红色）
+    const barColors = pctChanges.map((_, i) => {
+      if (i >= 26 && i <= 28) return "#FF3B30";  // 连跌3天高亮
+      return pctChanges[i] >= 0 ? "rgba(48,209,88,0.55)" : "rgba(255,59,48,0.45)";
+    });
+
+    new Chart(document.getElementById("indicatorChart"), {
+      type: "bar",
+      plugins: [buyPlugin(false)],
+      data: {
+        labels,
+        datasets: [{ data: pctChanges, backgroundColor: barColors,
+          barPercentage: 0.7, categoryPercentage: 0.9 }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6 },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 3,
+              callback: v => v.toFixed(1) + "%" },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+  }
+
+  function buildMACDZoneCharts() {
+    // 上方价格图：下跌→两段反弹，分别形成水下金叉和水上金叉
+    const prices = [];
+    let p = 12.0;
+    const r = prng(73);
+    for (let i = 0; i < N; i++) {
+      const bias = i < 10 ? -0.12 : i < 18 ? -0.04 : i < 28 ? 0.09 : 0.12;
+      p += bias + (r() - 0.5) * 0.2;
+      p = Math.max(p, 8);
+      prices.push(+p.toFixed(3));
+    }
+    const ema12 = ema(prices, 12);
+    const ema26 = ema(prices, 26);
+    const dif   = ema12.map((v, i) => +(v - ema26[i]).toFixed(4));
+    const dea   = ema(dif, 9);
+    const hist  = dif.map((v, i) => +(v - dea[i]).toFixed(4));
+
+    // 找两个金叉：第一个水下（DIF<=0时），第二个水上（DIF>0时）
+    let crossBelow = -1, crossAbove = -1;
+    for (let i = 1; i < dif.length; i++) {
+      if (dif[i - 1] <= dea[i - 1] && dif[i] > dea[i]) {
+        if (crossBelow < 0 && dif[i] <= 0) crossBelow = i;
+        else if (crossAbove < 0 && dif[i] > 0) { crossAbove = i; break; }
+      }
+    }
+    // 如果找不到两个，手动定位示意点
+    if (crossBelow < 0) crossBelow = 14;
+    if (crossAbove < 0) crossAbove = 33;
+
+    document.getElementById("legendRow").innerHTML = `
+      <div class="legend-item"><div class="legend-line" style="background:#1D1D1F"></div><span class="legend-label">价格</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#FF6500"></div><span class="legend-label">DIF</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#5E5CE6"></div><span class="legend-label">DEA</span></div>
+    `;
+
+    // 价格图插件：标注两次金叉
+    const zoneLinePlugin = {
+      id: "zoneLines",
+      afterDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        [[crossBelow, "#5E5CE6", "水下金叉↑"], [crossAbove, "#FF6500", "水上金叉↑"]].forEach(([idx, color, label]) => {
+          if (idx < 0) return;
+          const x = scales.x.getPixelForValue(idx);
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(x, chartArea.top);
+          ctx.lineTo(x, chartArea.bottom);
+          ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+          ctx.setLineDash([3, 2]); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = color;
+          ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "top";
+          ctx.fillText(label, x, chartArea.top + 4);
+          ctx.restore();
+        });
+      }
+    };
+
+    new Chart(document.getElementById("priceChart"), {
+      type: "line",
+      plugins: [zoneLinePlugin],
+      data: {
+        labels,
+        datasets: [{ data: prices, borderColor: "#1D1D1F", borderWidth: 1.8,
+          backgroundColor: "rgba(29,29,31,0.07)", fill: true,
+          tension: 0.3, pointRadius: 0 }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6, callback: () => null },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 3,
+              callback: v => "¥" + v.toFixed(1) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+
+    // MACD 图：画0轴色带 + DIF/DEA线
+    const zoneBgPlugin = {
+      id: "zoneBg",
+      beforeDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const y0 = scales.y.getPixelForValue(0);
+        // 水上区（绿色淡）
+        ctx.save();
+        ctx.fillStyle = "rgba(48,209,88,0.07)";
+        ctx.fillRect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, Math.max(0, y0 - chartArea.top));
+        // 水下区（红色淡）
+        ctx.fillStyle = "rgba(255,59,48,0.07)";
+        ctx.fillRect(chartArea.left, y0, chartArea.right - chartArea.left, chartArea.bottom - y0);
+        // 0轴
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, y0);
+        ctx.lineTo(chartArea.right, y0);
+        ctx.strokeStyle = "rgba(0,0,0,0.3)"; ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]); ctx.stroke();
+        ctx.setLineDash([]);
+        // 标签
+        ctx.fillStyle = "rgba(48,209,88,0.8)";
+        ctx.font = "bold 7px 'SF Pro Display','Inter',sans-serif";
+        ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+        ctx.fillText("▲ 水上区", chartArea.left + 3, y0 - 2);
+        ctx.fillStyle = "rgba(255,59,48,0.8)";
+        ctx.textBaseline = "top";
+        ctx.fillText("▼ 水下区", chartArea.left + 3, y0 + 2);
+        ctx.restore();
+      }
+    };
+
+    const macdZoneLines = {
+      id: "macdZoneLines",
+      afterDatasetsDraw(chart) {
+        const { ctx, scales, chartArea } = chart;
+        [[dif, "#FF6500"], [dea, "#5E5CE6"]].forEach(([data, color]) => {
+          ctx.save();
+          ctx.beginPath();
+          ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+          data.forEach((v, i) => {
+            const px = scales.x.getPixelForValue(i);
+            const py = scales.y.getPixelForValue(v);
+            i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+          ctx.restore();
+        });
+        // 两个金叉标注圆点
+        [[crossBelow, "#5E5CE6"], [crossAbove, "#FF6500"]].forEach(([idx, color]) => {
+          if (idx < 0) return;
+          ctx.save();
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(scales.x.getPixelForValue(idx), scales.y.getPixelForValue(dif[idx]), 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+      }
+    };
+
+    new Chart(document.getElementById("indicatorChart"), {
+      type: "bar",
+      plugins: [zoneBgPlugin, macdZoneLines],
+      data: {
+        labels,
+        datasets: [{ data: hist,
+          backgroundColor: hist.map(v => v >= 0 ? "rgba(48,209,88,0.5)" : "rgba(255,59,48,0.5)"),
+          barPercentage: 0.6, categoryPercentage: 0.9 }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6 },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 3,
+              callback: v => v.toFixed(2) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+  }
+
+  function buildKDJCharts() {
+    // ── 生成 OHLC 蜡烛图数据（持续下跌后小幅反弹）──────────────────────
+    const r = prng(88);
+    const opens = [], highs = [], lows = [], closes = [];
+    let c = 15.0;
+    for (let i = 0; i < N; i++) {
+      const o = c + (r() - 0.5) * 0.15;
+      let trend;
+      if (i < 10)      trend = -0.10 - r() * 0.10;   // 温和下跌
+      else if (i < 25)  trend = -0.18 - r() * 0.12;   // 加速下跌（进入超卖）
+      else              trend = 0.05 + (r() - 0.35) * 0.18;  // 小幅反弹
+      c = Math.max(o + trend, 7.5);
+      const h = Math.max(o, c) + r() * 0.20;
+      const l = Math.min(o, c) - r() * 0.20;
+      opens.push(+o.toFixed(3));
+      highs.push(+h.toFixed(3));
+      lows.push(+Math.max(l, 7.2).toFixed(3));
+      closes.push(+c.toFixed(3));
+    }
+
+    // ── 计算 KDJ 三条线（K/D/J）─────────────────────────────────────────
+    const kdjN = 9;
+    const kArr = [], dArr = [], jArr = [];
+    let kPrev = 50, dPrev = 50;
+    for (let i = 0; i < N; i++) {
+      if (i < kdjN - 1) { kArr.push(null); dArr.push(null); jArr.push(null); continue; }
+      const sliceLo = lows.slice(i - kdjN + 1, i + 1);
+      const sliceHi = highs.slice(i - kdjN + 1, i + 1);
+      const lo9 = Math.min(...sliceLo), hi9 = Math.max(...sliceHi);
+      const rsv = hi9 === lo9 ? 50 : (closes[i] - lo9) / (hi9 - lo9) * 100;
+      const k = 2 / 3 * kPrev + 1 / 3 * rsv;
+      const d = 2 / 3 * dPrev + 1 / 3 * k;
+      const j = 3 * k - 2 * d;
+      kArr.push(+k.toFixed(2));
+      dArr.push(+d.toFixed(2));
+      jArr.push(+j.toFixed(2));
+      kPrev = k; dPrev = d;
+    }
+
+    // 找超卖金叉点（K<20 且 K上穿D）
+    let crossIdx = -1;
+    for (let i = 1; i < kArr.length; i++) {
+      if (kArr[i] !== null && kArr[i - 1] !== null &&
+          kArr[i - 1] <= dArr[i - 1] && kArr[i] > dArr[i] && kArr[i] < 20) {
+        crossIdx = i; break;
+      }
+    }
+    if (crossIdx < 0) crossIdx = 27;
+
+    document.getElementById("legendRow").innerHTML = `
+      <div class="legend-item"><div class="legend-line" style="background:#FF6500"></div><span class="legend-label">K</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#5E5CE6"></div><span class="legend-label">D</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#30D158"></div><span class="legend-label">J</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:rgba(255,59,48,0.3);height:6px;border-radius:2px"></div><span class="legend-label">超卖区</span></div>
+    `;
+
+    // ── 买入标注虚线 plugin ──────────────────────────────────────────────
+    const buyPlugin = (showLabel) => ({
+      id: "buyLine" + (showLabel ? "L" : "S"),
+      afterDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const x = scales.x.getPixelForValue(crossIdx);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top); ctx.lineTo(x, chartArea.bottom);
+        ctx.strokeStyle = "#FF6500"; ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 2]); ctx.stroke();
+        if (showLabel) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#FF6500";
+          ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "top";
+          ctx.fillText("超卖金叉↑", x, chartArea.top + 4);
+        }
+        ctx.restore();
+      }
+    });
+
+    // ── 上方：蜡烛图 plugin（A股：红涨绿跌）──────────────────────────────
+    const candlePlugin = {
+      id: "candles",
+      afterDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const barW = Math.max(2, (chartArea.right - chartArea.left) / N * 0.55);
+        for (let i = 0; i < N; i++) {
+          const x  = scales.x.getPixelForValue(i);
+          const yO = scales.y.getPixelForValue(opens[i]);
+          const yC = scales.y.getPixelForValue(closes[i]);
+          const yH = scales.y.getPixelForValue(highs[i]);
+          const yL = scales.y.getPixelForValue(lows[i]);
+          // A股颜色：红涨（close>=open），绿跌（close<open）
+          const bull = closes[i] >= opens[i];
+          const color = bull ? "#FF3B30" : "#30D158";
+          ctx.save();
+          // 上下影线
+          ctx.beginPath();
+          ctx.moveTo(x, yH); ctx.lineTo(x, yL);
+          ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.stroke();
+          // 实体
+          const top  = Math.min(yO, yC);
+          const body = Math.max(Math.abs(yO - yC), 1);
+          if (bull) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x - barW / 2, top, barW, body);
+          } else {
+            ctx.fillStyle = color;
+            ctx.fillRect(x - barW / 2, top, barW, body);
+          }
+          ctx.restore();
+        }
+      }
+    };
+
+    // 用隐藏线图撑出 Y 轴范围，蜡烛由 plugin 绘制
+    const allPrices = [...highs, ...lows];
+    const pMin = Math.min(...allPrices) - 0.3;
+    const pMax = Math.max(...allPrices) + 0.3;
+
+    new Chart(document.getElementById("priceChart"), {
+      type: "line",
+      plugins: [candlePlugin, buyPlugin(true)],
+      data: {
+        labels,
+        datasets: [{
+          data: closes, borderColor: "transparent", borderWidth: 0,
+          pointRadius: 0, fill: false,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6, callback: () => null },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { min: pMin, max: pMax,
+            ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 3,
+              callback: v => "¥" + v.toFixed(1) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+
+    // ── 下方：KDJ 三线面板（K + D + J + 超卖区）─────────────────────────
+    // 计算 J 的范围（J 可以超出 0-100）
+    const validJ = jArr.filter(v => v !== null);
+    const jMin = Math.min(0, ...validJ);
+    const jMax = Math.max(100, ...validJ);
+    const yAxisMin = Math.floor(jMin / 10) * 10 - 5;
+    const yAxisMax = Math.ceil(jMax / 10) * 10 + 5;
+
+    const oversoldBgPlugin = {
+      id: "oversoldBg",
+      beforeDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const y20 = scales.y.getPixelForValue(20);
+        const y0  = scales.y.getPixelForValue(Math.max(yAxisMin, 0));
+        ctx.save();
+        ctx.fillStyle = "rgba(255,59,48,0.08)";
+        ctx.fillRect(chartArea.left, y20, chartArea.right - chartArea.left, y0 - y20);
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, y20); ctx.lineTo(chartArea.right, y20);
+        ctx.strokeStyle = "rgba(255,59,48,0.4)"; ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(255,59,48,0.6)";
+        ctx.font = "bold 7px 'SF Pro Display','Inter',sans-serif";
+        ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+        ctx.fillText("超卖 K<20", chartArea.right - 3, y20 - 2);
+        // 80 超买线
+        const y80 = scales.y.getPixelForValue(80);
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, y80); ctx.lineTo(chartArea.right, y80);
+        ctx.strokeStyle = "rgba(48,209,88,0.3)"; ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]); ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    // 绘制三条线的 plugin
+    const kdjLinesPlugin = {
+      id: "kdjLines",
+      afterDatasetsDraw(chart) {
+        const { ctx, scales } = chart;
+        const drawLine = (arr, color, width) => {
+          ctx.save(); ctx.beginPath();
+          ctx.strokeStyle = color; ctx.lineWidth = width;
+          let started = false;
+          arr.forEach((v, i) => {
+            if (v === null) return;
+            const px = scales.x.getPixelForValue(i);
+            const py = scales.y.getPixelForValue(v);
+            if (!started) { ctx.moveTo(px, py); started = true; }
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke(); ctx.restore();
+        };
+        drawLine(jArr, "#30D158", 1.0);   // J线（绿色，细）
+        drawLine(dArr, "#5E5CE6", 1.5);   // D线（蓝色）
+        drawLine(kArr, "#FF6500", 1.5);   // K线（橙色，画在最上层）
+        // 金叉圆点
+        if (crossIdx >= 0 && kArr[crossIdx] !== null) {
+          ctx.save(); ctx.fillStyle = "#FF6500";
+          ctx.beginPath();
+          ctx.arc(scales.x.getPixelForValue(crossIdx),
+                  scales.y.getPixelForValue(kArr[crossIdx]), 4, 0, Math.PI * 2);
+          ctx.fill(); ctx.restore();
+        }
+      }
+    };
+
+    new Chart(document.getElementById("indicatorChart"), {
+      type: "bar",
+      plugins: [oversoldBgPlugin, kdjLinesPlugin, buyPlugin(false)],
+      data: {
+        labels,
+        datasets: [{ data: new Array(N).fill(0), backgroundColor: "transparent" }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6 },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { min: yAxisMin, max: yAxisMax,
+            ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 5,
+              callback: v => v.toFixed(0) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+  }
+
+  // ── 路由 ─────────────────────────────────────────────────────────────────
+  switch (CHART_TYPE) {
+    case "macd":       buildMACDCharts();     break;
+    case "macd_zone":  buildMACDZoneCharts(); break;
+    case "ma_cross":   buildMACrossCharts();  break;
+    case "breakout":   buildBreakoutCharts(); break;
+    case "limitup":    buildLimitUpCharts();  break;
+    case "pullback":   buildPullbackCharts(); break;
+    case "oversold":   buildOversoldCharts(); break;
+    case "kdj":        buildKDJCharts();      break;
+    default:           buildMACDCharts();
+  }
+})();
+</script>
+</body>
+</html>

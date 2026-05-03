@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+               "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+.card {
+  width: 390px;
+  height: 520px;
+  background: #FFFFFF;
+  border-radius: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.top-bar {
+  height: 4px;
+  background: #FF6500;
+  flex-shrink: 0;
+}
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 26px 22px;
+  overflow: hidden;
+}
+
+/* meta 行 */
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+}
+.brand {
+  font-size: 11px;
+  font-weight: 800;
+  color: #E85D00;
+}
+.page-tag {
+  font-size: 10px;
+  font-weight: 500;
+  color: #AEAEB2;
+}
+
+/* 大标题 */
+.insight-title {
+  font-size: 26px;
+  font-weight: 900;
+  color: #1D1D1F;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin-bottom: 18px;
+}
+.insight-title em {
+  font-style: normal;
+  color: #FF3B30;
+}
+
+/* 关键发现列表 */
+.findings {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-bottom: 16px;
+  flex: 1;
+}
+.finding {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #F8F8F8;
+  border: 1px solid #E5E5EA;
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.finding-num {
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  flex-shrink: 0;
+  min-width: 54px;
+  text-align: center;
+  letter-spacing: -0.02em;
+}
+.finding-num.red    { color: #FF3B30; }
+.finding-num.orange { color: #FF6500; }
+.finding-num.amber  { color: #FF9F0A; }
+.finding-body {}
+.finding-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #AEAEB2;
+  margin-bottom: 2px;
+  letter-spacing: 0.02em;
+}
+.finding-desc {
+  font-size: 12px;
+  font-weight: 400;
+  color: #3D3D3F;
+  line-height: 1.5;
+}
+
+/* 总结 */
+.summary {
+  border-left: 3px solid #FF6500;
+  padding-left: 14px;
+  margin-bottom: 16px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #6E6E73;
+  line-height: 1.7;
+}
+.summary strong {
+  color: #1D1D1F;
+  font-weight: 700;
+}
+.summary .highlight {
+  color: #FF3B30;
+  font-weight: 700;
+}
+
+/* 底部 */
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 14px;
+  border-top: 1px solid #F2F2F2;
+  flex-shrink: 0;
+}
+.follow-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: #E85D00;
+}
+.issue-info {
+  font-size: 10px;
+  font-weight: 400;
+  color: #C7C7CC;
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="meta-row">
+      <span class="brand">量化验证室</span>
+      <span class="page-tag">第 {{ issue_num }} 期 · 结论</span>
+    </div>
+
+    <div class="insight-title">{{ insight_title }}</div>
+
+    <div class="findings">
+      {% for f in findings %}
+      <div class="finding">
+        <div class="finding-num {{ f.color }}">{{ f.number }}</div>
+        <div class="finding-body">
+          <div class="finding-label">{{ f.label }}</div>
+          <div class="finding-desc">{{ f.desc }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="summary">{{ summary }}</div>
+
+    <div class="card-footer">
+      <span class="follow-hint">↑ 关注「量化验证室」· 收藏备用 ⭐</span>
+      <span class="issue-info">第 {{ issue_num }} 期</span>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>
