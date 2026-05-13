@@ -82,6 +82,12 @@ class StrategyConfig:
     # 例如 [1, 5, 10, 20]，None 表示不生成
     multi_hold_days: list | None = None
 
+    # ── 对照策略（NAV 图叠加虚线对照）─────────────────────────────────────────
+    # 例如 macd_zeroline 设 comparison_strategy_key="macd"，
+    # 数据卡 NAV 曲线会从 output/ep{NN}-{macd}/cards.html 抽取 nav_data 作为对照线
+    comparison_strategy_key: str = ""
+    comparison_label: str = ""   # 图例文字，如 "ep03 普通金叉"
+
 
 # ── 延迟导入，避免循环依赖 ───────────────────────────────────────────────────
 def _build_registry() -> dict[str, StrategyConfig]:
@@ -93,6 +99,9 @@ def _build_registry() -> dict[str, StrategyConfig]:
     from signals.ma_cross_signal   import MACrossSignal
     from signals.oversold_signal   import OversoldSignal
     from signals.kdj_signal        import KDJSignal
+    from signals.rsi_signal        import RSISignal
+    from signals.bollinger_signal  import BollingerSignal
+    from signals.macd_zeroline_signal import MACDZeroLineSignal
 
     return {
 
@@ -469,6 +478,150 @@ def _build_registry() -> dict[str, StrategyConfig]:
             explainer_chart_label="示意图：DIF上穿DEA = 金叉买入信号",
             upcoming_1_name="均线金叉", upcoming_1_teaser="MA5上穿MA20，信号有效？", upcoming_1_emoji="📉",
             upcoming_2_name="量价突破", upcoming_2_teaser="放量突破前高，追得上吗？", upcoming_2_emoji="🚀",
+        ),
+
+        "rsi": StrategyConfig(
+            key="rsi",
+            issue_num=11,
+            signal_class=RSISignal,
+            cap_min_b=RSISignal.MARKET_CAP_MIN_B,
+            cap_max_b=RSISignal.MARKET_CAP_MAX_B,
+            signal_type="RSI",
+            strategy_name="RSI超卖反弹策略",
+            strategy_conditions="RSI(14)从<30向上突破 · 标准参数14日 · 非ST · 市值50-500亿",
+            passed=False,
+            insight=(
+                "<strong>RSI跌到30以下，反弹是不是来了？</strong>"
+                "三年数据告诉你：超卖区向上突破听起来完美，"
+                "<span class=\"highlight\">但翻越30的那一刻，往往已经走了最好的反弹段。</span>"
+            ),
+            cover_description=(
+                "「RSI<30=超卖，向上突破就买入」——"
+                "这是每本技术书里最直观的抄底信号，3年全量A股告诉你真相。"
+            ),
+            cover_hook_lines=[
+                {"text": "RSI跌到30",    "accent": False, "sm": False},
+                {"text": "就该买了？",    "accent": True,  "sm": False},
+                {"text": "3年数据说话",  "accent": False, "sm": True},
+            ],
+            post_title="RSI超卖反弹3年实测，数据颠覆认知",
+            insight_title="RSI<30就是买点，<em>真的吗？</em>",
+            summary=(
+                "RSI进入超卖区意味着「跌得很猛」，向上突破30意味着「跌速减缓」。"
+                "但T+1机制下，信号出现时最好的反弹往往已发生。"
+                "<strong>超卖不是底部，是下跌路上的一个刻度。</strong>"
+            ),
+            findings=[],
+            nav_chart_subtitle="RSI(14)突破30 T+1买入 · 持有5日卖出",
+            hashtags_extra=["#RSI指标", "#超卖反弹", "#A股回测", "#技术指标"],
+            explainer_title="什么是RSI超卖信号？",
+            explainer_body=(
+                "RSI（相对强弱指数）是0到100的数字，衡量近期涨跌的强度。"
+                "RSI跌到30以下叫「超卖」，从下方穿越30叫「超卖突破」——"
+                "几乎每本投资书都说这是买点，但3年A股数据怎么说？"
+            ),
+            explainer_chart_type="rsi",
+            explainer_chart_label="示意图：RSI从超卖区向上突破30",
+            upcoming_1_name="布林带下轨", upcoming_1_teaser="触碰下轨就反弹？", upcoming_1_emoji="📐",
+            upcoming_2_name="多因子组合", upcoming_2_teaser="多个失败信号叠加，会变强吗？", upcoming_2_emoji="🔗",
+        ),
+
+        "bollinger": StrategyConfig(
+            key="bollinger",
+            issue_num=12,
+            signal_class=BollingerSignal,
+            cap_min_b=BollingerSignal.MARKET_CAP_MIN_B,
+            cap_max_b=BollingerSignal.MARKET_CAP_MAX_B,
+            signal_type="BOLL",
+            strategy_name="布林带下轨买入策略",
+            strategy_conditions="收盘价≤下轨（MA20-2σ）· 标准参数20/2 · 非ST · 市值50-500亿",
+            passed=False,
+            insight=(
+                "<strong>价格触碰布林带下轨，是超卖还是趋势加速下跌？</strong>"
+                "三年数据告诉你：下轨不是支撑，"
+                "<span class=\"highlight\">是价格加速远离均值的警报信号。</span>"
+            ),
+            cover_description=(
+                "「价格碰到布林带下轨就买」——"
+                "这是技术分析里最经典的均值回归操作，3年全量A股告诉你结果。"
+            ),
+            cover_hook_lines=[
+                {"text": "布林带下轨",    "accent": False, "sm": False},
+                {"text": "就该买了？",    "accent": True,  "sm": False},
+                {"text": "3年数据说话",   "accent": False, "sm": True},
+            ],
+            post_title="布林带下轨买入3年实测，均值回归靠谱吗",
+            insight_title="触碰下轨，<em>是机会还是陷阱？</em>",
+            summary=(
+                "布林带下轨代表价格偏离均值2个标准差，理论上「回归」是大概率。"
+                "但A股T+1机制下，触碰下轨往往是趋势加速的开始。"
+                "<strong>均值回归是统计学概念，不是交易边界。</strong>"
+            ),
+            findings=[],
+            nav_chart_subtitle="收盘触碰下轨 T+1买入 · 持有5日卖出",
+            hashtags_extra=["#布林带", "#技术指标", "#A股回测", "#均值回归"],
+            explainer_title="什么是布林带下轨信号？",
+            explainer_body=(
+                "布林带由中轨（20日均线）和上下轨（±2个标准差）组成。"
+                "价格碰到下轨意味着「偏离均值太远」，散户认为会弹回来——"
+                "这个逻辑被写进了几乎每一本技术分析教材。"
+            ),
+            explainer_chart_type="bollinger",
+            explainer_chart_label="示意图：收盘价触碰下轨 = 买入信号",
+            upcoming_1_name="多因子组合", upcoming_1_teaser="多个失败信号叠加，会变强？", upcoming_1_emoji="🔗",
+            upcoming_2_name="合集总结", upcoming_2_teaser="10+种策略全部测完，只有X种通过", upcoming_2_emoji="🏆",
+        ),
+
+        "macd_zeroline": StrategyConfig(
+            key="macd_zeroline",
+            issue_num=13,
+            signal_class=MACDZeroLineSignal,
+            cap_min_b=MACDZeroLineSignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDZeroLineSignal.MARKET_CAP_MAX_B,
+            signal_type="MACD_ZERO",
+            strategy_name="MACD 水上金叉策略",
+            strategy_conditions="DIF上穿DEA + DIF>0（零轴以上金叉）· 标准参数12/26/9 · 非ST · 市值50-500亿",
+            passed=False,
+            insight=(
+                "<strong>反直觉的结论：加了过滤反而更亏。</strong>"
+                "ep03 在 2024 牛市是唯一正样本（+5%），加了 DIF>0 后变成 -65.8%。"
+                "熊市略有改善，震荡和牛市却灾难性恶化——"
+                "<span class=\"highlight\">DIF>0 过滤本质是「只买已经走强的股票」，"
+                "牛市里这正是追高被套的姿势。</span>"
+            ),
+            cover_description=(
+                "ep03 评论区 4 个人说「零轴下金叉没用」——"
+                "我加了一行 DIF>0 过滤，重新测了 3 年。"
+            ),
+            cover_hook_lines=[
+                {"text": "评论区说改一下",  "accent": False, "sm": True},
+                {"text": "MACD",            "accent": True,  "sm": False},
+                {"text": "收益率惊呆我了",  "accent": False, "sm": True},
+            ],
+            post_title="加了零轴过滤的MACD金叉测了3年",
+            insight_title="加了 0 轴过滤，<em>反而更亏？</em>",
+            summary=(
+                "听评论区的话，加了 DIF>0 过滤、只买「水上金叉」——"
+                "三年实测：熊市略有改善，震荡和牛市灾难。"
+                "<strong>ep03 唯一正收益的 2024 牛市，加过滤后做到了 -65.8%。</strong>"
+            ),
+            findings=[],
+            nav_chart_subtitle="MACD金叉 + DIF>0 T+1买入 · 持有5日卖出",
+            hashtags_extra=["#MACD", "#零轴过滤", "#A股回测", "#多条件过滤"],
+            explainer_title="什么是「水上金叉」？",
+            explainer_body=(
+                "MACD 金叉指 DIF 从下方穿越 DEA。"
+                "DIF 在 0 轴上方意味着「快线本身已经在零轴以上」——"
+                "散户认为这种「水上」金叉比「水下」金叉更可信。"
+                "ep03 实测过普通金叉是亏的；这一期来看加了 0 轴过滤的版本会改善吗？"
+            ),
+            explainer_chart_type="macd",
+            explainer_chart_label="示意图：DIF 在 0 轴上方时的金叉（水上金叉）",
+            upcoming_1_name="MACD 底背驰", upcoming_1_teaser="评论区第二高呼声", upcoming_1_emoji="📊",
+            upcoming_2_name="MACD+RSI 共振", upcoming_2_teaser="经典双振荡组合", upcoming_2_emoji="🔄",
+            multi_hold_days=[1, 5, 10, 20],
+            comparison_strategy_key="macd",
+            comparison_label="ep03 普通金叉",
         ),
 
     }

@@ -5,6 +5,8 @@ from signals.factors.ma_cross import MACrossFactor
 from signals.factors.breakout import BreakoutFactor
 from signals.factors.oversold import OversoldFactor
 from signals.factors.pullback import PullbackFactor
+from signals.factors.rsi import RSIFactor
+from signals.factors.bollinger import BollingerFactor
 
 # 因子注册表：strategy_key → (FactorClass, threshold_rules, signal_type)
 FACTOR_REGISTRY = {
@@ -37,5 +39,15 @@ FACTOR_REGISTRY = {
         PullbackFactor,
         {"pullback_pct": {"op": ">", "value": 0.05}},
         "PULLBACK",
+    ),
+    "rsi": (
+        RSIFactor,
+        {"rsi_14": {"op": ">=", "value": 30}},
+        "RSI",
+    ),
+    "bollinger": (
+        BollingerFactor,
+        {"bb_pct": {"op": "<=", "value": 0}},
+        "BOLL",
     ),
 }

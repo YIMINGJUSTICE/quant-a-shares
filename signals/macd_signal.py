@@ -55,6 +55,8 @@ class MACDSignal:
     MARKET_CAP_MIN_B = 50.0    # 流通市值下限（亿元）
     MARKET_CAP_MAX_B = 500.0   # 流通市值上限（亿元）
 
+    SIGNAL_TYPE = "MACD"       # 子类可覆盖（如 MACDZeroLineSignal -> "MACD_ZERO"）
+
     def compute(
         self,
         query_date: date,
@@ -105,7 +107,7 @@ class MACDSignal:
         results = [
             MACDSignalResult(
                 code=row["code"],
-                signal_type="MACD",
+                signal_type=self.SIGNAL_TYPE,
                 score=float(row.get("_dif", 0.0)),   # DIF 越大越强
                 query_date=query_date,
                 market_cap_b=round(float(row["market_cap_b"]), 2),

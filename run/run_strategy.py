@@ -46,6 +46,9 @@ BACKTEST_PARAMS = {
     "backtest": {
         "commission_rate": COMMISSION_RATE,
         "slippage_rate":   SLIPPAGE_RATE,
+        # BacktestEngine 新接口：buy/sell 综合成本率（commission + slippage；卖出含印花税0.1%）
+        "buy_cost_rate":   COMMISSION_RATE + SLIPPAGE_RATE,            # 0.0015
+        "sell_cost_rate":  COMMISSION_RATE + SLIPPAGE_RATE + 0.001,    # 0.0025
         "initial_cash":    1_000_000,
     },
     "risk": {
@@ -67,6 +70,23 @@ SPLIT_PERIODS = [
 OVERALL_START = "2022-01-01"
 OVERALL_END   = "2024-12-31"
 BUFFER_START  = "2021-11-01"   # 给 MA 计算留 ~40 交易日 buffer
+
+
+# ── 指标预计算 helpers ────────────────────────────────────────────────────────
+
+def _compute_rsi_series(close: pd.Series, n: int = 14) -> pd.Series:
+    """单只股票的 RSI(n)，Wilder EWM平滑，前 n-1 期为 NaN。"""
+    import numpy as np
+    delta = close.diff()
+    gain = delta.clip(lower=0)
+    loss = (-delta).clip(lower=0)
+    avg_gain = gain.ewm(com=n - 1, min_periods=n, adjust=False).mean()
+    avg_loss = loss.ewm(com=n - 1, min_periods=n, adjust=False).mean()
+    rs = avg_gain / avg_loss.replace(0, np.nan)
+    rsi = 100 - 100 / (1 + rs)
+    rsi = rsi.where(avg_loss > 0, 100.0)
+    rsi.iloc[: n - 1] = np.nan
+    return rsi
 
 
 # ── 数据加载 ──────────────────────────────────────────────────────────────────
@@ -166,39 +186,63 @@ def _load_data(
     )
     daily_bars["_dif_prev"] = daily_bars.groupby("code")["_dif"].transform(lambda s: s.shift(1))
     daily_bars["_dea_prev"] = daily_bars.groupby("code")["_dea"].transform(lambda s: s.shift(1))
-    # KDJ 预计算（标准参数 9/3/3）
-    _low9  = grp["low"].transform(lambda s: s.rolling(9, min_periods=9).min())
-    _high9 = grp["high"].transform(lambda s: s.rolling(9, min_periods=9).max())
-    _denom = (_high9 - _low9).replace(0, float('nan'))
-    _rsv   = (daily_bars["close"] - _low9) / _denom * 100
+    # KDJ 预计算（仅 KDJ 策略需要；标准参数 9/3/3）
+    if cfg.key == "kdj":
+        _low9  = grp["low"].transform(lambda s: s.rolling(9, min_periods=9).min())
+        _high9 = grp["high"].transform(lambda s: s.rolling(9, min_periods=9).max())
+        _denom = (_high9 - _low9).replace(0, float('nan'))
+        _rsv   = (daily_bars["close"] - _low9) / _denom * 100
 
-    def _kdj_smooth(rsv_series: pd.Series) -> tuple:
-        k_vals, d_vals = [], []
-        k_prev, d_prev = 50.0, 50.0
-        for val in rsv_series:
-            if pd.isna(val):
-                k_vals.append(float('nan'))
-                d_vals.append(float('nan'))
-            else:
-                k = 2 / 3 * k_prev + 1 / 3 * val
-                d = 2 / 3 * d_prev + 1 / 3 * k
-                k_vals.append(k)
-                d_vals.append(d)
-                k_prev, d_prev = k, d
-        return pd.Series(k_vals, index=rsv_series.index), pd.Series(d_vals, index=rsv_series.index)
+        def _kdj_smooth(rsv_series: pd.Series) -> tuple:
+            k_vals, d_vals = [], []
+            k_prev, d_prev = 50.0, 50.0
+            for val in rsv_series:
+                if pd.isna(val):
+                    k_vals.append(float('nan'))
+                    d_vals.append(float('nan'))
+                else:
+                    k = 2 / 3 * k_prev + 1 / 3 * val
+                    d = 2 / 3 * d_prev + 1 / 3 * k
+                    k_vals.append(k)
+                    d_vals.append(d)
+                    k_prev, d_prev = k, d
+            return pd.Series(k_vals, index=rsv_series.index), pd.Series(d_vals, index=rsv_series.index)
 
-    _kdj_results = daily_bars.groupby("code").apply(
-        lambda g: pd.DataFrame(dict(zip(["_kdj_k", "_kdj_d"], _kdj_smooth(
-            _rsv.loc[g.index]
-        ))), index=g.index)
-    )
-    if hasattr(_kdj_results, 'droplevel'):
-        _kdj_results = _kdj_results.droplevel(0)
-    daily_bars["_kdj_k"] = _kdj_results["_kdj_k"]
-    daily_bars["_kdj_d"] = _kdj_results["_kdj_d"]
-    daily_bars["_kdj_j"] = 3 * daily_bars["_kdj_k"] - 2 * daily_bars["_kdj_d"]
-    daily_bars["_kdj_k_prev"] = daily_bars.groupby("code")["_kdj_k"].transform(lambda s: s.shift(1))
-    daily_bars["_kdj_d_prev"] = daily_bars.groupby("code")["_kdj_d"].transform(lambda s: s.shift(1))
+        _kdj_results = daily_bars.groupby("code").apply(
+            lambda g: pd.DataFrame(dict(zip(["_kdj_k", "_kdj_d"], _kdj_smooth(
+                _rsv.loc[g.index]
+            ))), index=g.index)
+        )
+        if hasattr(_kdj_results, 'droplevel'):
+            _kdj_results = _kdj_results.droplevel(0)
+        daily_bars["_kdj_k"] = _kdj_results["_kdj_k"]
+        daily_bars["_kdj_d"] = _kdj_results["_kdj_d"]
+        daily_bars["_kdj_j"] = 3 * daily_bars["_kdj_k"] - 2 * daily_bars["_kdj_d"]
+        daily_bars["_kdj_k_prev"] = daily_bars.groupby("code")["_kdj_k"].transform(lambda s: s.shift(1))
+        daily_bars["_kdj_d_prev"] = daily_bars.groupby("code")["_kdj_d"].transform(lambda s: s.shift(1))
+
+    # 布林带预计算（仅 bollinger 策略；标准参数 MA20 ± 2σ）
+    if cfg.key == "bollinger":
+        _bb_mid   = grp["close"].transform(lambda s: s.rolling(20, min_periods=20).mean())
+        _bb_std   = grp["close"].transform(lambda s: s.rolling(20, min_periods=20).std(ddof=1))
+        daily_bars["_bb_lower"]  = _bb_mid - 2 * _bb_std
+        daily_bars["_bb_middle"] = _bb_mid
+        daily_bars["_bb_upper"]  = _bb_mid + 2 * _bb_std
+        _band_w = (daily_bars["_bb_upper"] - daily_bars["_bb_lower"]).replace(0, float("nan"))
+        daily_bars["_bb_pct"]   = (daily_bars["close"] - daily_bars["_bb_lower"]) / _band_w * 100
+
+    # RSI 预计算（仅 RSI 策略需要；标准参数 14日，Wilder EWM）
+    if cfg.key == "rsi":
+        _delta = daily_bars.groupby("code")["close"].transform(lambda s: s.diff())
+        _gain  = _delta.clip(lower=0)
+        _loss  = (-_delta).clip(lower=0)
+        daily_bars["_rsi_14"] = (
+            daily_bars.groupby("code")
+            .apply(lambda g: _compute_rsi_series(g["close"]))
+            .reset_index(level=0, drop=True)
+        )
+        daily_bars["_rsi_14_prev"] = daily_bars.groupby("code")["_rsi_14"].transform(lambda s: s.shift(1))
+
     print(f"  预计算完成，耗时 {time.time()-t_pre:.1f}s")
 
     # 6. O(1) 点查索引
@@ -285,8 +329,10 @@ def _run_split(
         engine = BacktestEngine(effective_params)
 
         def prev_close_fn(code: str, d: date) -> float:
-            date_str = d.strftime("%Y-%m-%d")
-            # fallback，正常回测路径不走这里
+            # simple_exit_mode 下用于定仓的价格基准，返回当日收盘价
+            day_df = _bars_by_date.get(d.strftime("%Y-%m-%d"))
+            if day_df is not None and code in day_df.index:
+                return float(day_df.at[code, "close"])
             return 0.0
 
         def next_day_open_fn(code: str, d: date) -> float:
