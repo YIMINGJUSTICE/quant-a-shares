@@ -35,6 +35,29 @@ def _nav_to_json(nav: pd.Series) -> str:
     return json.dumps([round(float(v), 4) for v in nav.values])
 
 
+def _load_comparison_nav_json(comparison_key: str) -> str:
+    """从对照策略已生成的 cards.html 中抽取嵌入的 nav_data_json。
+
+    用于数据卡叠加对照策略的 NAV 曲线（A/B 视觉对比）。
+    若未找到对应文件或解析失败，返回 '[]' 表示不画对照线。
+    """
+    if not comparison_key:
+        return "[]"
+    import re, glob
+    matches = glob.glob(f"output/ep*-{comparison_key}/cards.html")
+    if not matches:
+        return "[]"
+    try:
+        text = Path(matches[0]).read_text(encoding="utf-8")
+    except OSError:
+        return "[]"
+    # 匹配 `const data = [...]`，注意只匹配数据卡里第一个 data
+    m = re.search(r'const data\s*=\s*(\[[\d.,e\s\-]+\])', text)
+    if not m:
+        return "[]"
+    return m.group(1)
+
+
 def _nav_year_breaks_json(combined_nav: pd.Series) -> str:
     """从合并 NAV 中提取年份区间，供图表年份背景色带使用。
 
@@ -406,6 +429,9 @@ def generate_social_cards(
     explainer_chart_label: str = "",
     # 额外卡片（如多持仓期对比），插入在数据卡之后，已渲染的 HTML 字符串
     extra_card_html: str = "",
+    # 对照策略（NAV 图叠加虚线对照），从 output/ep{NN}-{key}/cards.html 抽取
+    comparison_strategy_key: str = "",
+    comparison_label: str = "",
     # 免责声明页下期预告
     upcoming_1_name: str = "",
     upcoming_1_teaser: str = "",
@@ -500,6 +526,8 @@ def generate_social_cards(
         "nav_chart_subtitle": nav_chart_subtitle,
         "nav_color": nav_color,
         "benchmark_nav_json": benchmark_nav_json,
+        "comparison_nav_json": _load_comparison_nav_json(comparison_strategy_key),
+        "comparison_label": comparison_label,
         "data_source": "BaoStock 全量A股 2022-2024",
         "universe": "沪深主板 · 万五手续费",
     })

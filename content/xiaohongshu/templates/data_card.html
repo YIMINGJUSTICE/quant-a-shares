@@ -270,6 +270,12 @@ body {
         <span style="font-size:9px;font-weight:500;color:#AEAEB2;letter-spacing:0.04em">上证指数</span>
       </div>
       {% endif %}
+      {% if comparison_nav_json != '[]' and comparison_label %}
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+        <svg width="18" height="6"><line x1="0" y1="3" x2="18" y2="3" stroke="rgba(255,149,0,0.85)" stroke-width="1.4" stroke-dasharray="5,3"/></svg>
+        <span style="font-size:9px;font-weight:500;color:#AEAEB2;letter-spacing:0.04em">{{ comparison_label }}</span>
+      </div>
+      {% endif %}
       <div class="chart-wrap">
         <canvas id="navChart"></canvas>
       </div>
@@ -287,10 +293,11 @@ body {
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>
 (function() {
-  const data          = {{ nav_data_json }};
-  const labels        = {{ nav_labels_json }};
-  const yearBreaks    = {{ nav_year_breaks_json }};  // [{start, end, label, color}, ...]
-  const benchmarkData = {{ benchmark_nav_json }};
+  const data           = {{ nav_data_json }};
+  const labels         = {{ nav_labels_json }};
+  const yearBreaks     = {{ nav_year_breaks_json }};  // [{start, end, label, color}, ...]
+  const benchmarkData  = {{ benchmark_nav_json }};
+  const comparisonData = {{ comparison_nav_json }};
   if (!data || data.length === 0) return;
 
   const lineColor = "{{ nav_color }}";
@@ -334,11 +341,11 @@ body {
     }
   };
 
-  // Y轴：综合策略与基准线确定范围
+  // Y轴：综合策略、基准、对照三者一起确定范围
   const startVal = data[0];
-  const allVals = benchmarkData && benchmarkData.length === data.length
-    ? [...data, ...benchmarkData]
-    : [...data];
+  const allVals = [...data];
+  if (benchmarkData && benchmarkData.length === data.length) allVals.push(...benchmarkData);
+  if (comparisonData && comparisonData.length === data.length) allVals.push(...comparisonData);
   const yMin = Math.min(...allVals);
   const yMax = Math.max(...allVals);
   // 给上下各留 5% 空间
@@ -366,6 +373,14 @@ body {
           borderColor: "rgba(142,142,147,0.75)",
           borderWidth: 1.2,
           borderDash: [3, 2],
+          fill: false, pointRadius: 0, tension: 0.2,
+          order: 2,
+        }] : []),
+        ...(comparisonData && comparisonData.length === data.length ? [{
+          data: comparisonData,
+          borderColor: "rgba(255,149,0,0.85)",   // 橙色 = 对照策略
+          borderWidth: 1.4,
+          borderDash: [5, 3],
           fill: false, pointRadius: 0, tension: 0.2,
           order: 2,
         }] : []),
