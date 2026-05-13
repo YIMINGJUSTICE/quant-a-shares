@@ -1,0 +1,289 @@
+# 内容计划账本（机器可读 / Cowork 用）
+#
+# 字段说明：
+#   xiaohongshu_status: not_started | drafted | published | scheduled
+#   wechat_status:      not_started | drafted | published | scheduled
+#   data_ready:         brief 文件是否就绪（true 表示 Cowork 可以写公众号长文了）
+#   interaction_*:      数值，发布后由人工或 pipeline 更新
+#
+# 详细策略规划/封面方向/复盘备注见 docs/content-plan.md（人类可读）。
+
+phase: phase_1_complete
+last_updated: 2026-05-08
+
+episodes:
+  - num: 1
+    key: eod
+    name: 尾盘涨幅选股
+    card_format: legacy_3
+    xiaohongshu_status: published
+    xiaohongshu_url: https://www.xiaohongshu.com/discovery/item/69d644200000000021011e5f
+    interaction_xhs: 13
+    wechat_status: not_started
+    data_ready: false  # 旧3卡格式，需重跑 v2 才能生成 brief
+
+  - num: 2
+    key: limitup
+    name: 打板涨停策略
+    card_format: legacy_3
+    xiaohongshu_status: drafted
+    interaction_xhs: null
+    wechat_status: not_started
+    data_ready: false
+
+  - num: 3
+    key: macd
+    name: MACD 金叉
+    card_format: new_5
+    xiaohongshu_status: published
+    interaction_xhs: 17  # Phase 1 最高
+    wechat_status: not_started
+    data_ready: false  # 需要 v2 重跑生成 cowork_brief.md
+    notes: |
+      公众号首发候选（互动最高，借力小红书已有注意力）。
+      评论区高质量素材丰富，可作公众号长文的"市场反应"章节。
+
+  - num: 4
+    key: macross
+    name: 均线金叉（MA5/MA20）
+    card_format: legacy_3
+    xiaohongshu_status: drafted
+    interaction_xhs: null
+    wechat_status: not_started
+    data_ready: false
+
+  - num: 5
+    key: breakout
+    name: 量价突破
+    card_format: new_5
+    xiaohongshu_status: drafted
+    interaction_xhs: null
+    wechat_status: not_started
+    data_ready: false
+
+  - num: 6
+    key: oversold
+    name: 连跌超跌反弹
+    card_format: new_5
+    xiaohongshu_status: published
+    interaction_xhs: null
+    wechat_status: not_started
+    data_ready: false
+
+  - num: 7
+    key: macd_deep
+    name: MACD 多持仓期深度
+    card_format: standalone_script
+    xiaohongshu_status: published
+    interaction_xhs: null
+    wechat_status: not_started
+    data_ready: false
+
+  - num: 8
+    key: holiday
+    name: 节假日效应（五一特辑）
+    card_format: standalone_7_cards
+    xiaohongshu_status: published
+    interaction_xhs: null
+    wechat_status: not_started
+    data_ready: false
+    notes: |
+      时效性内容；A股红涨绿跌特殊处理；akshare 数据源（BaoStock 网络不稳定）。
+
+  - num: 9
+    key: kdj
+    name: KDJ 超卖金叉
+    card_format: new_5
+    xiaohongshu_status: published
+    interaction_xhs: null
+    wechat_status: not_started
+    data_ready: false
+
+  - num: 10
+    key: pullback
+    name: 缩量回调
+    card_format: new_5
+    xiaohongshu_status: published
+    interaction_xhs: null
+    wechat_status: not_started
+    data_ready: false
+
+  - num: 11
+    key: rsi
+    name: RSI 超卖反弹
+    card_format: new_5
+    xiaohongshu_status: published
+    interaction_xhs: null
+    wechat_status: not_started
+    data_ready: false
+
+  - num: 12
+    key: summary
+    name: Phase 1 总结帖（A/B test）
+    card_format: collection
+    xiaohongshu_status: published
+    interaction_xhs: null
+    wechat_status: not_started
+    data_ready: false
+    notes: |
+      A/B test 进行中，等数据沉淀后做反馈分析。
+      公众号版可作为 Phase 1 收官长文（"我测了 11 种选股法"合集）。
+
+# Phase 2 小红书排期（ep13-26，14 期）
+# 注：Phase 1 已用 ep12 (summary 合集)，Phase 2 从 ep13 起编号
+# 公众号 Phase 2 不与此同步，独立排期见 docs/wechat-content-strategy.md 第 12 节
+phase_2_xhs_schedule:
+  - num: 13
+    key: macd_zeroline
+    name: MACD + DIF>0 过滤
+    rationale: 响应评论区最高呼声（4 条独立评论提出），建立"我听到你了"信任
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 14
+    key: macd_divergence
+    name: MACD 底背驰
+    rationale: 评论区第二高呼声（"金叉没用，背离才管用"），连"高级版"都失败
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 15
+    key: macd_rsi
+    name: MACD + RSI 共振
+    rationale: 经典双振荡，预期失败但接近回正
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 16
+    key: macd_inverse
+    name: MACD 死叉规避 / 反着买
+    rationale: 履行评论区承诺，结论可能反常识
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 17
+    key: ma_kdj
+    name: 均线多头 + KDJ 超卖
+    rationale: 趋势 + 超卖，散户最爱组合
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 18
+    key: rsi_kdj
+    name: RSI + KDJ 双超卖
+    rationale: 双超卖，预期最强抄底信号
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 19
+    key: breakout_macd
+    name: 量价突破 + MACD
+    rationale: 量价 + 趋势确认
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 20
+    key: boll_rsi
+    name: 布林带下轨 + RSI<30
+    rationale: 双重超卖，第三种抄底
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 21
+    key: macd_volume
+    name: MACD 水下金叉 + 放量
+    rationale: 唯一正向单因子组合（MACD+量能确认）
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 22
+    key: bull_filter
+    name: 单因子 + 牛市过滤
+    rationale: 反思——单因子 ≠ 没用，是用错了
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 23
+    key: vote_5
+    name: 5 因子打分（票数法）
+    rationale: 系统化第一步
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 24
+    key: weight_5
+    name: 5 因子打分（加权 / IC 加权）
+    rationale: 系统化第二步
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 25
+    key: ic_corr
+    name: IC 检验 + 因子相关性
+    rationale: 独家方法论（小红书可简版，公众号深度独家）
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: 26
+    key: summary_p2
+    name: Phase 2 总结合集
+    rationale: "我组合了 14 种，X 种通过了"
+    xiaohongshu_status: planned
+    wechat_deep_version: false
+
+# 公众号开局 14 周排期（W1-W14，不与小红书同步）
+# 详细内容见 docs/wechat-content-strategy.md 第 12 节
+wechat_opening_14_weeks:
+  - week: 1
+    type: manifesto
+    topic: 开篇宣言
+    status: published
+    published_at: 2026-05-11
+    full_text: output/wechat/W01-manifesto.md
+    retro: docs/wechat/W01-retro.md
+    word_count: ~1100
+    execution_assessment: "16 项决策对照命中 14/16；标志句 6 条入库"
+  - week: 2
+    type: collection
+    topic: "「我测了 11 种散户最爱的选股法」Phase 1 完整回顾"
+    status: planned
+  - week: 3
+    type: phase1_deep
+    source_ep: 3
+    topic: ep03 MACD 深度版
+    status: planned
+  - week: 4
+    type: methodology
+    topic: "Walk-Forward：为什么 90% 研报扛不过这一步"
+    status: planned
+  - week: 5
+    type: phase1_deep
+    source_ep: 6
+    topic: ep06 超跌反弹深度版
+    status: planned
+  - week: 6
+    type: methodology
+    topic: "Permutation Test：你以为的策略，其实是历史巧合"
+    status: planned
+  - week: 7
+    type: phase1_deep
+    source_ep: 4
+    topic: ep04 均线金叉深度版
+    status: planned
+  - week: 8
+    type: methodology
+    topic: "IC / ICIR 入门：判断因子有没有用"
+    status: planned
+  - week: 9
+    type: phase1_deep
+    source_ep: 5
+    topic: ep05 量价突破深度版
+    status: planned
+  - week: 10
+    type: monthly_qa
+    topic: 第一篇粉丝答疑
+    status: planned
+  - week: 11
+    type: phase1_deep
+    source_ep: 11
+    topic: ep11 RSI 超卖深度版
+    status: planned
+  - week: 12
+    type: methodology
+    topic: "Deflated Sharpe：年化 30% 大概率是运气"
+    status: planned
+  - week: 13
+    type: methodology
+    topic: "Monte Carlo：1000 条平行宇宙告诉你真实风险"
+    status: planned
+  - week: 14
+    type: cross_episode
+    topic: "11 个单因子有同一个致命问题（Phase 1 收官 + Phase 2 预告）"
+    status: planned
