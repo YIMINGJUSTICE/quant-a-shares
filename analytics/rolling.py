@@ -92,6 +92,8 @@ _BACKTEST_PARAMS = {
     "backtest": {
         "commission_rate": 0.0005,
         "slippage_rate":   0.001,
+        "buy_cost_rate":   0.0015,   # commission + slippage
+        "sell_cost_rate":  0.0025,   # commission + slippage + stamp duty 0.1%
         "initial_cash":    1_000_000,
     },
     "risk": {

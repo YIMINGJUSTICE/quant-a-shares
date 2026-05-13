@@ -46,9 +46,9 @@ def run(
         force: True时忽略缓存，强制重新执行
         **kwargs: 传递给各Stage的额外参数（max_stocks, hold_days等）
     """
-    from run.strategy_registry import STRATEGY_REGISTRY
+    from run.strategy_registry import get_registry
 
-    cfg = STRATEGY_REGISTRY[strategy_key]
+    cfg = get_registry()[strategy_key]
     stages_to_run = resolve_stages(target_stage)
 
     context = {

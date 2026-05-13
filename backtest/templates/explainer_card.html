@@ -1203,6 +1203,386 @@ body {
     });
   }
 
+  function buildRSICharts() {
+    // ── 生成价格数据（下跌→超卖→反弹）────────────────────────────────────
+    const r = prng(71);
+    const closes = [];
+    let c = 18.0;
+    for (let i = 0; i < N; i++) {
+      let trend;
+      if (i < 12)       trend = -0.25 - r() * 0.15;   // 加速下跌（RSI进入超卖）
+      else if (i < 22)  trend = -0.05 + (r() - 0.4) * 0.12;  // 触底震荡
+      else              trend = 0.15 + (r() - 0.3) * 0.20;   // 反弹
+      c = Math.max(c + trend, 8.0);
+      closes.push(+c.toFixed(3));
+    }
+
+    // ── 计算 RSI(14)（Wilder平滑，等价 EWM com=13）─────────────────────
+    const rsiN = 14;
+    let avgGain = 0, avgLoss = 0;
+    const rsiArr = new Array(N).fill(null);
+
+    // 初始化：前14日平均
+    for (let i = 1; i <= rsiN; i++) {
+      const d = closes[i] - closes[i - 1];
+      avgGain += Math.max(d, 0) / rsiN;
+      avgLoss += Math.max(-d, 0) / rsiN;
+    }
+    const alpha = 1 / rsiN;
+    for (let i = rsiN; i < N; i++) {
+      const d = closes[i] - closes[i - 1];
+      avgGain = avgGain * (1 - alpha) + Math.max(d, 0) * alpha;
+      avgLoss = avgLoss * (1 - alpha) + Math.max(-d, 0) * alpha;
+      const rs = avgLoss === 0 ? Infinity : avgGain / avgLoss;
+      rsiArr[i] = +(100 - 100 / (1 + rs)).toFixed(2);
+    }
+
+    // 找超卖突破点（昨日 RSI < 30，今日 RSI >= 30）
+    let crossIdx = -1;
+    for (let i = rsiN + 1; i < N; i++) {
+      if (rsiArr[i - 1] !== null && rsiArr[i] !== null &&
+          rsiArr[i - 1] < 30 && rsiArr[i] >= 30) {
+        crossIdx = i; break;
+      }
+    }
+    if (crossIdx < 0) crossIdx = 22;
+
+    document.getElementById("legendRow").innerHTML = `
+      <div class="legend-item"><div class="legend-line" style="background:#FF6500"></div><span class="legend-label">RSI(14)</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:rgba(255,59,48,0.35);height:6px;border-radius:2px"></div><span class="legend-label">超卖区 &lt;30</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:rgba(48,209,88,0.35);height:6px;border-radius:2px"></div><span class="legend-label">超买区 &gt;70</span></div>
+    `;
+
+    // ── 买入标注虚线 plugin ──────────────────────────────────────────────
+    const buyPlugin = (showLabel) => ({
+      id: "buyLineRSI" + (showLabel ? "L" : "S"),
+      afterDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const x = scales.x.getPixelForValue(crossIdx);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top); ctx.lineTo(x, chartArea.bottom);
+        ctx.strokeStyle = "#FF6500"; ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 2]); ctx.stroke();
+        if (showLabel) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#FF6500";
+          ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "top";
+          ctx.fillText("突破30↑", x, chartArea.top + 4);
+        }
+        ctx.restore();
+      }
+    });
+
+    // ── 上方：价格折线图 ─────────────────────────────────────────────────
+    new Chart(document.getElementById("priceChart"), {
+      type: "line",
+      plugins: [buyPlugin(true)],
+      data: {
+        labels,
+        datasets: [{
+          data: closes,
+          borderColor: "#5E5CE6",
+          borderWidth: 2,
+          pointRadius: 0,
+          fill: false,
+          tension: 0.3,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6, callback: () => null },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 3,
+              callback: v => "¥" + v.toFixed(1) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+
+    // ── 下方：RSI 面板（超卖区/超买区背景 + RSI线 + 突破圆点）──────────
+    const rsiBgPlugin = {
+      id: "rsiBg",
+      beforeDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        // 超卖区（0-30）红色背景
+        const y30 = scales.y.getPixelForValue(30);
+        const y0  = scales.y.getPixelForValue(0);
+        ctx.save();
+        ctx.fillStyle = "rgba(255,59,48,0.07)";
+        ctx.fillRect(chartArea.left, y30, chartArea.right - chartArea.left, y0 - y30);
+        // 30 线
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, y30); ctx.lineTo(chartArea.right, y30);
+        ctx.strokeStyle = "rgba(255,59,48,0.45)"; ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(255,59,48,0.65)";
+        ctx.font = "bold 7px 'SF Pro Display','Inter',sans-serif";
+        ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+        ctx.fillText("超卖 <30", chartArea.right - 3, y30 - 2);
+        // 超买区（70-100）绿色背景
+        const y70  = scales.y.getPixelForValue(70);
+        const y100 = scales.y.getPixelForValue(100);
+        ctx.fillStyle = "rgba(48,209,88,0.07)";
+        ctx.fillRect(chartArea.left, y100, chartArea.right - chartArea.left, y70 - y100);
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, y70); ctx.lineTo(chartArea.right, y70);
+        ctx.strokeStyle = "rgba(48,209,88,0.35)"; ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]); ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    const rsiLinePlugin = {
+      id: "rsiLine",
+      afterDatasetsDraw(chart) {
+        const { ctx, scales } = chart;
+        ctx.save(); ctx.beginPath();
+        ctx.strokeStyle = "#FF6500"; ctx.lineWidth = 2;
+        let started = false;
+        rsiArr.forEach((v, i) => {
+          if (v === null) return;
+          const px = scales.x.getPixelForValue(i);
+          const py = scales.y.getPixelForValue(v);
+          if (!started) { ctx.moveTo(px, py); started = true; }
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        // 突破圆点
+        if (crossIdx >= 0 && rsiArr[crossIdx] !== null) {
+          ctx.fillStyle = "#FF6500";
+          ctx.beginPath();
+          ctx.arc(scales.x.getPixelForValue(crossIdx),
+                  scales.y.getPixelForValue(rsiArr[crossIdx]), 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    };
+
+    new Chart(document.getElementById("indicatorChart"), {
+      type: "bar",
+      plugins: [rsiBgPlugin, rsiLinePlugin, buyPlugin(false)],
+      data: {
+        labels,
+        datasets: [{ data: new Array(N).fill(0), backgroundColor: "transparent" }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6 },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { min: 0, max: 100,
+            ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 5,
+              callback: v => v.toFixed(0) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+  }
+
+  function buildBollingerCharts() {
+    // ── 生成价格数据（下跌→触碰下轨→继续下跌）──────────────────────────
+    const r = prng(53);
+    const closes = [];
+    let c = 20.0;
+    for (let i = 0; i < N; i++) {
+      let trend;
+      if (i < 8)        trend = 0.02 + (r() - 0.4) * 0.15;   // 横盘震荡
+      else if (i < 22)  trend = -0.28 - r() * 0.18;            // 加速下跌（触碰下轨）
+      else              trend = -0.05 + (r() - 0.35) * 0.20;   // 底部震荡
+      c = Math.max(c + trend, 10.0);
+      closes.push(+c.toFixed(3));
+    }
+
+    // ── 计算布林带（MA20 ± 2σ）──────────────────────────────────────────
+    const bollN = 20;
+    const midArr = [], upperArr = [], lowerArr = [];
+    for (let i = 0; i < N; i++) {
+      if (i < bollN - 1) { midArr.push(null); upperArr.push(null); lowerArr.push(null); continue; }
+      const slice = closes.slice(i - bollN + 1, i + 1);
+      const mean  = slice.reduce((a, b) => a + b, 0) / bollN;
+      const variance = slice.reduce((a, b) => a + (b - mean) ** 2, 0) / (bollN - 1);
+      const std = Math.sqrt(variance);
+      midArr.push(+mean.toFixed(3));
+      upperArr.push(+(mean + 2 * std).toFixed(3));
+      lowerArr.push(+(mean - 2 * std).toFixed(3));
+    }
+
+    // 找触碰下轨点（收盘价 ≤ 下轨）
+    let touchIdx = -1;
+    for (let i = bollN; i < N; i++) {
+      if (lowerArr[i] !== null && closes[i] <= lowerArr[i]) {
+        touchIdx = i; break;
+      }
+    }
+    if (touchIdx < 0) touchIdx = 20;
+
+    document.getElementById("legendRow").innerHTML = `
+      <div class="legend-item"><div class="legend-line" style="background:#5E5CE6"></div><span class="legend-label">中轨 MA20</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:rgba(48,209,88,0.7)"></div><span class="legend-label">上轨 +2σ</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:rgba(255,59,48,0.7)"></div><span class="legend-label">下轨 -2σ</span></div>
+    `;
+
+    // ── 买入标注虚线 plugin ──────────────────────────────────────────────
+    const buyPlugin = (showLabel) => ({
+      id: "buyLineBOLL" + (showLabel ? "L" : "S"),
+      afterDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        if (touchIdx < 0) return;
+        const x = scales.x.getPixelForValue(touchIdx);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top); ctx.lineTo(x, chartArea.bottom);
+        ctx.strokeStyle = "#FF6500"; ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 2]); ctx.stroke();
+        if (showLabel) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#FF6500";
+          ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "top";
+          ctx.fillText("触碰下轨↓", x, chartArea.top + 4);
+        }
+        ctx.restore();
+      }
+    });
+
+    // ── 布林带填充 + 三条线 plugin ───────────────────────────────────────
+    const bollPlugin = {
+      id: "bollBands",
+      afterDatasetsDraw(chart) {
+        const { ctx, scales } = chart;
+        // 填充上下轨区间（浅蓝）
+        ctx.save();
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < N; i++) {
+          if (upperArr[i] === null) continue;
+          const px = scales.x.getPixelForValue(i);
+          const py = scales.y.getPixelForValue(upperArr[i]);
+          if (!started) { ctx.moveTo(px, py); started = true; }
+          else ctx.lineTo(px, py);
+        }
+        for (let i = N - 1; i >= 0; i--) {
+          if (lowerArr[i] === null) continue;
+          const px = scales.x.getPixelForValue(i);
+          const py = scales.y.getPixelForValue(lowerArr[i]);
+          ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = "rgba(94,92,230,0.06)";
+        ctx.fill();
+
+        const drawBand = (arr, color, width, dash) => {
+          ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = width;
+          if (dash) ctx.setLineDash(dash); else ctx.setLineDash([]);
+          let s = false;
+          arr.forEach((v, i) => {
+            if (v === null) return;
+            const px = scales.x.getPixelForValue(i);
+            const py = scales.y.getPixelForValue(v);
+            if (!s) { ctx.moveTo(px, py); s = true; } else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        };
+        drawBand(upperArr, "rgba(48,209,88,0.7)", 1.2, [4, 3]);
+        drawBand(lowerArr, "rgba(255,59,48,0.7)", 1.2, [4, 3]);
+        drawBand(midArr,   "#5E5CE6", 1.5, null);
+
+        // 触碰下轨圆点
+        if (touchIdx >= 0 && lowerArr[touchIdx] !== null) {
+          ctx.fillStyle = "#FF6500";
+          ctx.beginPath();
+          ctx.arc(scales.x.getPixelForValue(touchIdx),
+                  scales.y.getPixelForValue(closes[touchIdx]), 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    };
+
+    new Chart(document.getElementById("priceChart"), {
+      type: "line",
+      plugins: [bollPlugin, buyPlugin(true)],
+      data: {
+        labels,
+        datasets: [{
+          data: closes,
+          borderColor: "#FF6500", borderWidth: 2,
+          pointRadius: 0, fill: false, tension: 0.2,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6, callback: () => null },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 4,
+              callback: v => "¥" + v.toFixed(1) },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+
+    // ── 下方：带宽指标（(upper-lower)/mid × 100）─────────────────────────
+    const bwArr = midArr.map((m, i) =>
+      m !== null ? +((upperArr[i] - lowerArr[i]) / m * 100).toFixed(2) : null
+    );
+
+    const bwLinePlugin = {
+      id: "bwLine",
+      afterDatasetsDraw(chart) {
+        const { ctx, scales } = chart;
+        ctx.save(); ctx.beginPath();
+        ctx.strokeStyle = "#5E5CE6"; ctx.lineWidth = 1.8;
+        let s = false;
+        bwArr.forEach((v, i) => {
+          if (v === null) return;
+          const px = scales.x.getPixelForValue(i);
+          const py = scales.y.getPixelForValue(v);
+          if (!s) { ctx.moveTo(px, py); s = true; } else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    const validBW = bwArr.filter(v => v !== null);
+    const bwMin = Math.max(0, Math.min(...validBW) - 1);
+    const bwMax = Math.max(...validBW) + 1;
+
+    new Chart(document.getElementById("indicatorChart"), {
+      type: "bar",
+      plugins: [bwLinePlugin, buyPlugin(false)],
+      data: {
+        labels,
+        datasets: [{ data: new Array(N).fill(0), backgroundColor: "transparent" }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: { ticks: { color: "#AEAEB2", font: { size: 7 }, maxRotation: 0,
+              autoSkip: true, maxTicksLimit: 6 },
+            grid: { color: "rgba(0,0,0,0.03)" }, border: { display: false } },
+          y: { min: bwMin, max: bwMax,
+            ticks: { color: "#AEAEB2", font: { size: 7 }, maxTicksLimit: 4,
+              callback: v => v.toFixed(1) + "%" },
+            grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
+        },
+      },
+    });
+  }
+
   // ── 路由 ─────────────────────────────────────────────────────────────────
   switch (CHART_TYPE) {
     case "macd":       buildMACDCharts();     break;
@@ -1213,6 +1593,8 @@ body {
     case "pullback":   buildPullbackCharts(); break;
     case "oversold":   buildOversoldCharts(); break;
     case "kdj":        buildKDJCharts();      break;
+    case "rsi":        buildRSICharts();      break;
+    case "bollinger":  buildBollingerCharts(); break;
     default:           buildMACDCharts();
   }
 })();

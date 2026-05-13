@@ -209,6 +209,7 @@ class RenderXiaohongshuStage(Stage):
             insight=cfg.insight,
             cover_type=cfg.cover_type,
             cover_description=cfg.cover_description,
+            cover_hook_lines=cfg.cover_hook_lines,
             issue_num=cfg.issue_num,
             output_path=cards_path,
             auto_open=False,
@@ -216,9 +217,44 @@ class RenderXiaohongshuStage(Stage):
             summary=cfg.summary,
             findings=context.get("findings", []),
             benchmark_bars=context.get("szzz_bars"),
+            nav_chart_subtitle=cfg.nav_chart_subtitle,
+            explainer_title=cfg.explainer_title,
+            explainer_body=cfg.explainer_body,
+            explainer_chart_type=cfg.explainer_chart_type,
+            explainer_chart_label=cfg.explainer_chart_label,
+            upcoming_1_name=cfg.upcoming_1_name,
+            upcoming_1_teaser=cfg.upcoming_1_teaser,
+            upcoming_1_emoji=cfg.upcoming_1_emoji,
+            upcoming_2_name=cfg.upcoming_2_name,
+            upcoming_2_teaser=cfg.upcoming_2_teaser,
+            upcoming_2_emoji=cfg.upcoming_2_emoji,
+            comparison_strategy_key=cfg.comparison_strategy_key,
+            comparison_label=cfg.comparison_label,
         )
         context["panel_path"] = panel_path
         context["cards_path"] = cards_path
+
+        # 写 post.txt
+        post_path = output_dir / "post.txt"
+        post_path.write_text(post_text, encoding="utf-8")
+        context["post_path"] = str(post_path)
+
+        # 截图
+        from run.screenshot_cards import screenshot_cards
+        screenshots_dir = str(output_dir / "screenshots")
+        screenshot_paths = screenshot_cards(cards_path, screenshots_dir)
+        context["screenshot_paths"] = screenshot_paths
+
+        # NoteRx 评分
+        try:
+            from run.post_scorer import score_post
+            score_report = score_post(post_text, cfg)
+            score_path = output_dir / "score_report.txt"
+            score_path.write_text(score_report, encoding="utf-8")
+            context["score_report"] = score_report
+        except Exception:
+            pass
+
         return context
 
 

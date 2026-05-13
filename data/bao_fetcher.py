@@ -109,6 +109,67 @@ class BaoFetcher:
         cache_path.write_text(json.dumps(trading_days))
         return [date.fromisoformat(d) for d in trading_days]
 
+    def get_index_bars(self, symbol: str, start: str, end: str) -> pd.DataFrame:
+        """
+        拉取指数日线数据，优先读本地缓存，缓存不存在时通过 akshare 拉取。
+
+        Args:
+            symbol: BaoStock 格式的指数代码，如 "sh.000001" / "sh.000300"
+            start:  开始日期 "YYYY-MM-DD"
+            end:    结束日期 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame，列：date(datetime64), close(float)
+        """
+        cache_path = self._cache_dir / f"index_{symbol.replace('.', '_')}_{start}_{end}.pkl"
+        if cache_path.exists():
+            return pd.read_pickle(cache_path)
+
+        import akshare as ak
+
+        # 将 sh.000001 → sh000001（akshare 格式）
+        ak_symbol = symbol.replace(".", "")
+        df = ak.stock_zh_index_daily(symbol=ak_symbol)
+        df["date"] = pd.to_datetime(df["date"])
+        df = df.set_index("date").sort_index()
+        df = df[["close"]]
+        start_dt = pd.to_datetime(start)
+        end_dt   = pd.to_datetime(end)
+        df = df.loc[start_dt:end_dt]
+        df.to_pickle(cache_path)
+        return df
+
+    def get_stock_universe_df(self, exclude_star: bool = True) -> pd.DataFrame:
+        """
+        返回股票宇宙 DataFrame（含已退市股票，消除幸存者偏差）。
+
+        列：code, ipoDate, outDate
+        exclude_star=True 时过滤科创板（sh.688xxx）。
+
+        优先读取本地缓存 universe_all.parquet；不存在时通过 BaoStock 拉取。
+        """
+        cache_path = self._cache_dir / "universe_all.parquet"
+        if cache_path.exists():
+            df = pd.read_parquet(cache_path)
+        else:
+            import baostock as bs
+            bs.login()
+            try:
+                rs = bs.query_stock_basic()
+                if rs.error_code != "0":
+                    raise RuntimeError(f"BaoStock 请求失败: {rs.error_msg} (code={rs.error_code})")
+                df = rs.get_data()[["code", "ipoDate", "outDate"]]
+            finally:
+                bs.logout()
+            # 只保留沪深（过滤北交所 bj.）
+            df = df[df["code"].str.startswith(("sh.", "sz."))].reset_index(drop=True)
+            df.to_parquet(cache_path, index=False)
+
+        if exclude_star:
+            df = df[~df["code"].str.startswith("sh.688")].reset_index(drop=True)
+
+        return df
+
     def get_daily_bars(
         self,
         codes: List[str],
@@ -161,5 +222,7 @@ class BaoFetcher:
             bs.logout()
 
         df = _parse_daily_bars(all_rows)
-        df.to_parquet(cache_path, index=False)
+        # 只缓存有效数据，避免网络失败时写入空文件导致后续读取异常
+        if not df.empty:
+            df.to_parquet(cache_path, index=False)
         return df

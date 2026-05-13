@@ -48,6 +48,7 @@ class BacktestEngine:
         daily_bar_fn: Callable[[str, date], pd.Series],
         simple_exit_mode: bool = False,
         next_day_open_fn: Optional[Callable[[str, date], float]] = None,
+        exit_hold_days: int = 1,
     ) -> BacktestResult:
         """
         逐日驱动回测。
@@ -73,6 +74,8 @@ class BacktestEngine:
 
         days_in_range = [d for d in trading_days if start_date <= d <= end_date]
         prev_date: Optional[date] = None
+        # T+1 买入：信号日 T 的信号推迟到 T+1 开盘执行
+        pending_signals: List[SignalResult] = []
 
         for trading_day in days_in_range:
             # ── 步骤1：处理昨日跌停挂单 ──────────────────────────────────
@@ -92,7 +95,28 @@ class BacktestEngine:
                 if portfolio.positions[code].status == "active":
                     portfolio.increment_hold_days(code)
 
-            # ── 步骤3：获取当日信号 ───────────────────────────────────────
+            # ── 步骤3：执行上一交易日的待买信号（T+1 开盘买入）─────────────
+            if simple_exit_mode and pending_signals:
+                size_yuan = max(portfolio.cash * 0.10, 0.0)
+                for sig in pending_signals:
+                    if sig.code in portfolio.positions:
+                        continue
+                    open_price = next_day_open_fn(sig.code, trading_day)
+                    if open_price <= 0:
+                        continue
+                    order = SizedOrder(
+                        code=sig.code,
+                        signal_type=sig.signal_type,
+                        score=sig.score,
+                        size_yuan=size_yuan,
+                    )
+                    try:
+                        portfolio.open_position(order, open_price, self._buy_cost, trading_day)
+                    except ValueError:
+                        pass
+                pending_signals = []
+
+            # ── 步骤4（旧步骤3）：获取当日信号 ────────────────────────────
             if simple_exit_mode:
                 passing_signals = [
                     s for s in signal_fn(trading_day)
@@ -124,7 +148,7 @@ class BacktestEngine:
                     pos = portfolio.positions.get(code)
                     if pos is None:
                         continue
-                    if pos.hold_days >= 1:
+                    if pos.hold_days >= exit_hold_days:
                         open_price = next_day_open_fn(code, trading_day)
                         record = portfolio.close_position(
                             code, open_price, self._sell_cost, trading_day, "next_open_exit"
@@ -180,34 +204,25 @@ class BacktestEngine:
                         if not min1.empty:
                             closing_prices[code] = float(min1.iloc[-1]["close"])
 
-            # ── 步骤5：开仓 ──────────────────────────────────────────────
+            # ── 步骤5：开仓（simple_exit_mode 存入待执行队列，T+1 再买）────
             if passing_signals:
                 if simple_exit_mode:
-                    size_yuan = portfolio.nav(closing_prices) * 0.10
-                    orders: List[SizedOrder] = []
-                    for sig in passing_signals:
-                        if sig.code not in portfolio.positions:
-                            orders.append(SizedOrder(
-                                code=sig.code,
-                                signal_type=sig.signal_type,
-                                score=sig.score,
-                                size_yuan=size_yuan,
-                            ))
+                    # 信号存入队列，下一交易日开盘执行（T+1 买入）
+                    pending_signals = passing_signals
                 else:
                     m4_portfolio = self._to_m4_portfolio(portfolio, closing_prices)
                     allowed, risk_ratio, _ = circuit_breaker.check(risk_state)
                     orders = position_sizer.compute(
                         passing_signals, m4_portfolio, regime, allowed, risk_ratio
                     )
-
-                for order in orders:
-                    if order.code in portfolio.positions:
-                        continue
-                    raw_price = prev_close_fn(order.code, trading_day)
-                    try:
-                        portfolio.open_position(order, raw_price, self._buy_cost, trading_day)
-                    except ValueError:
-                        pass  # 仓位太小，跳过
+                    for order in orders:
+                        if order.code in portfolio.positions:
+                            continue
+                        raw_price = prev_close_fn(order.code, trading_day)
+                        try:
+                            portfolio.open_position(order, raw_price, self._buy_cost, trading_day)
+                        except ValueError:
+                            pass  # 仓位太小，跳过
 
             # ── 步骤6：记录净值 ───────────────────────────────────────────
             for code, pos in portfolio.positions.items():
