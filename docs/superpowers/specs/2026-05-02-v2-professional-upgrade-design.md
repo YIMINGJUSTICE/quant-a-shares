@@ -150,10 +150,14 @@ Stage 6: RenderXiaohongshu
   输出: cards.html, post.txt, score_report.txt, screenshots/
   依赖: Stage 5
 
-Stage 7: RenderWechat
+Stage 7: ExportCoworkBrief（原 RenderWechat，分工调整后重命名）
   输入: StrategyResult
-  输出: article.md, charts/
+  输出: cowork_brief.md, charts/, stage_status.json（每 stage 状态）
   依赖: Stage 5
+  说明: Code 不写公众号文章正文，只导出供 Cowork 写作的素材包：
+    - cowork_brief.md：核心指标、findings、合规清单、目标读者、图表说明
+    - charts/：matplotlib 生成的 8 张专业图表 PNG
+    - 公众号 article.md 由 Cowork 读 brief 后撰写
 ```
 
 Stage 6和Stage 7互相独立，可以单独执行。
@@ -624,6 +628,104 @@ def combination_vs_single(
 
 ### 7.2 公众号渲染器（content/wechat/）
 
+> **分工说明（双 Agent 协作，2026-05-09 增补）：**
+> - **Claude Code（本 Stage 7）：** 生成 `cowork_brief.md` + `charts/`，**不写文章正文**
+> - **Claude Cowork（云端）：** 读 `cowork_brief.md` 后撰写 `output/ep{NN}-{key}/wechat/article.md`
+> - 详见项目根 `CLAUDE.md` 协作约定
+
+#### 7.2.0 cowork_brief.md 字段清单（Stage 7 核心输出）
+
+Cowork 拿到这一个文件就能开始写作，不需要再翻其他 stage_data 文件（虽然有完整 bash 环境可深入）。
+
+```yaml
+strategy:
+  ep: 11
+  key: rsi
+  name: "RSI 超卖反弹"
+  issue_num: 11
+
+generated_at: 2026-05-09T15:30:00+08:00
+
+# 三段回测专业指标（已格式化为可读字符串）
+metrics:
+  bear_2022:
+    trades: 222
+    win_rate: "34.7%"
+    annual: "-34.4%"
+    sharpe: -1.2
+    sortino: -0.9
+    calmar: -0.81
+    max_dd: "42%"
+    profit_factor: 0.6
+  range_2023: {...}
+  bull_2024: {...}
+  overall: {...}
+
+# 因子质量
+factor_quality:
+  ic_mean: 0.012
+  icir: 0.34
+  ic_decay_summary: "1日IC=0.012，5日衰减至0.003"
+  quantile_spread: "Q5-Q1 累积收益差 -2.3%"
+
+# 验证结果
+validation:
+  walk_forward_pass_rate: "6/34 (18%)"
+  permutation_percentile: "23%"
+  monte_carlo_var5: "-45.2%"
+  deflated_sharpe_pvalue: 0.73
+  robustness:
+    - param: "RSI_PERIOD"
+      range: [10, 12, 14, 16, 18]
+      sharpe_change: "<30% (稳健)"
+
+# 自动发现的 findings（从 path_analysis 输出）
+findings:
+  - "胜率 34.7% 但盈亏比 1:0.6，每亏 1 元只赚回 0.6 元"
+  - "Walk-Forward 通过率仅 18%，多数窗口无法泛化"
+  - "Deflated Sharpe p=0.73，无法排除随机因素"
+
+# 图表清单（每张图都有"该怎么解读"一句话）
+charts:
+  - path: "charts/ic_series.png"
+    section: "3.1 IC 分析"
+    description: "IC 时序图，含 60 日滚动均值；IC 均值低于 0.02 说明因子区分能力弱"
+  - path: "charts/quantile_returns.png"
+    section: "3.3 分组回测"
+    description: "5 分位组累积收益曲线，Q5-Q1 差异不显著说明因子无单调性"
+  # ... 其他 6 张
+
+# 写作上下文（让 Cowork 校准语气）
+# 默认值来自 docs/wechat-content-strategy.md，迭代以策略文件为准
+writing_context:
+  target_reader: "A 进阶散户（核心粘性）+ C 小白（流量基数）"
+  tone_persona: "B+D 散户同路人 + 较真研究员"
+  structure: "渐进深度 4 段：入门区(B调,~600) → 过渡区(~600) → 专业区(D调,~800) → 收束区(B调,~500)"
+  word_count_cap: 3000  # 单期深度版/阶段总结封顶；超过必有水分
+  word_count_target: "2500-3000（写完再压，字数是结果不是目标）"
+  reverse_positioning: |
+    这个号不告诉你买什么。
+    教你怎么自己判断买不买。
+    数据公开，方法公开，结论你自己得出。
+    卖工具卖知识可以，替你按按钮永远不行。
+  series_position: "Phase 1 第 11 期/共 11 期，下接总结帖"
+  next_episode_hook: "Phase 2 多因子组合，候选：MACD+RSI 共振"
+  pace_promise: "每周 1 篇深度，雷打不动"
+  reverse_traffic: "文末加一句：'5 张钩子卡片+视觉版同步在同名小红书'"
+
+# 评论区可引用语料（来自 KNOWLEDGE.md 摘录）
+audience_quotes:
+  - "线是主力画出来的"
+  - "指标有延迟性，只能做提醒"
+
+# 合规检查清单（Cowork 写完自查）
+compliance_checklist:
+  - "标题/摘要不暴露具体数字"
+  - "不使用'胜率'，改用'历史上涨比例'（小红书；公众号可用专业术语）"
+  - "不发表操作建议"
+  - "结尾有免责声明"
+```
+
 #### 7.2.1 文章结构模板（article.py）
 
 ```markdown
@@ -782,6 +884,69 @@ def publish(strategy_key: str, hold_days: int = 1):
     from pipeline.runner import run
     run(strategy_key, target_stage="all", hold_days=hold_days)
 ```
+
+### 8.4 Pipeline 自动维护的协作文件（2026-05-09 增补）
+
+为了让 Cowork（云端）"切过来就立刻知道项目当前状态"，pipeline runner 在 stage 边界和全流程结束时维护两个文件。**Cowork 不手动维护这两个文件**。
+
+#### 8.4.1 output/ep{NN}-{key}/stage_status.json（每个 stage 完成后追加）
+
+```json
+{
+  "ep": 11,
+  "key": "rsi",
+  "stages": {
+    "data":         {"status": "done", "finished_at": "2026-05-09T14:00:00+08:00"},
+    "factor":       {"status": "done", "finished_at": "2026-05-09T14:05:00+08:00"},
+    "signal":       {"status": "done", "finished_at": "..."},
+    "backtest":     {"status": "done", "finished_at": "..."},
+    "analyze":      {"status": "done", "finished_at": "..."},
+    "xiaohongshu":  {"status": "done", "finished_at": "..."},
+    "cowork_brief": {"status": "done", "finished_at": "..."}
+  }
+}
+```
+
+失败时记录 `"status": "failed"` + `"error_summary"`。
+
+#### 8.4.2 docs/cowork/PROJECT_STATE.md（cli.py 全流程结束时）
+
+`pipeline/runner.py` 末尾调用 `update_project_state()`：
+
+```python
+def update_project_state(strategy_key: str, ep: int, finished_stages: list[str]) -> None:
+    """更新 docs/cowork/PROJECT_STATE.md 顶部的 yaml 块。
+    
+    更新字段：
+      - last_updated:        当前 ISO timestamp
+      - current_active_ep:   本次 ep
+      - data_ready_eps:      扫描 output/ 下所有含 cowork_brief.md 的 ep 列表
+      - last_pipeline_run:   本次执行细节（strategy/ep/stages_completed/cowork_brief_ready）
+    
+    实现：
+      - 用正则匹配文件顶部的 ```yaml ... ``` 块
+      - 解析、修改、序列化回写
+      - 不动文件其他部分（阶段总览表/Phase 2 候选等人类编辑内容保持原样）
+    
+    失败处理：
+      - 自身报错只打印 WARNING，不抛异常（数据已生成更重要）
+      - 文件锁：用 fcntl.LOCK_EX 防止并发跑多策略时互相覆盖
+    """
+```
+
+#### 8.4.3 调用时机
+
+```
+cli.py
+  ├─ 跑完每个 stage → 写 stage_status.json
+  ├─ 全流程成功 → update_project_state(success=True)
+  └─ 全流程失败 → update_project_state(success=False, failed_stage=...)
+```
+
+Cowork 启动写作流程时按以下顺序读：
+1. `docs/cowork/PROJECT_STATE.md` 顶部 yaml 块 → 知道哪些 ep 数据已就绪
+2. `output/ep{NN}-{key}/stage_status.json` → 知道指定 ep 的具体 stage 完成情况
+3. `output/ep{NN}-{key}/cowork_brief.md` → 写作素材包
 
 ---
 
