@@ -52,9 +52,11 @@ class StrategyConfig:
     # 格式：["#标签A", "#标签B", ...]，空列表则只用通用标签
     hashtags_extra: list = field(default_factory=list)
 
-    # ── 引擎扩展参数（特殊执行模式，默认空dict=标准T+1开盘买卖）──────────────
-    # 打板策略示例：{"use_signal_buy_price": True, "exit_at_close": True}
-    engine_params_extra: dict = field(default_factory=dict)
+    # ── 出场策略（按列表顺序问，先返回 True 者胜）─────────────────────────────
+    # 留空 → 回退到 CLI --hold-days 自动生成 [FixedHoldExit(hold_days=N)]
+    # 显式设 → 完全覆盖 CLI --hold-days
+    # 详细 spec: docs/superpowers/specs/2026-05-11-exit-signal-mvp-design.md 第 7 节
+    exits: list = field(default_factory=list)
 
     # ── 扫盲页（explainer_card.html）──────────────────────────────────────
     explainer_title: str = ""         # "什么是MACD金叉？"
@@ -197,11 +199,6 @@ def _build_registry() -> dict[str, StrategyConfig]:
             explainer_chart_label="示意图：涨停日当天的日涨跌幅",
             upcoming_1_name="MACD金叉", upcoming_1_teaser="人人都在用的指标", upcoming_1_emoji="📊",
             upcoming_2_name="均线金叉", upcoming_2_teaser="MA5上穿MA20有没有用？", upcoming_2_emoji="📉",
-            # 打板模式：T日涨停价买入，T+1收盘卖出
-            engine_params_extra={
-                "use_signal_buy_price": True,
-                "exit_at_close":        True,
-            },
         ),
 
         "breakout": StrategyConfig(
@@ -633,32 +630,42 @@ _registry: dict[str, StrategyConfig] | None = None
 
 def _validate_registry(reg: dict[str, StrategyConfig]) -> None:
     """注册表一致性自检。在加载时运行，暴露最常见的配置错误。"""
-    ep = {"use_signal_buy_price", "exit_at_close", "exit_at_high", "slippage_rate"}
+    import warnings
+
     for key, cfg in reg.items():
-        # 1. engine_params_extra 不能有拼写错误的键
-        unknown = set(cfg.engine_params_extra) - ep
-        if unknown:
-            raise ValueError(f"策略 '{key}': engine_params_extra 含未知键 {unknown}")
-
-        # 2. 打板模式必须同时设置 use_signal_buy_price + exit_at_close/exit_at_high
-        is_daiban = cfg.engine_params_extra.get("use_signal_buy_price")
-        has_exit  = cfg.engine_params_extra.get("exit_at_close") or cfg.engine_params_extra.get("exit_at_high")
-        if is_daiban and not has_exit:
-            raise ValueError(f"策略 '{key}': use_signal_buy_price=True 必须配合 exit_at_close 或 exit_at_high")
-
-        # 3. post_title: NoteRx 最优 12-22 字（警告低于12，截断超过22）
+        # 1. post_title: NoteRx 最优 12-22 字（警告低于12，截断超过22）
         title_len = len(cfg.post_title)
         if cfg.post_title and title_len < 12:
-            import warnings
             warnings.warn(f"策略 '{key}': post_title 仅{title_len}字，NoteRx推荐12-22字")
         if title_len > 22:
             raise ValueError(f"策略 '{key}': post_title 超过22字（{title_len}字）")
 
-        # 4. issue_num 在注册表内唯一
+    # 2. issue_num 在注册表内唯一
     issue_nums = [cfg.issue_num for cfg in reg.values()]
     if len(issue_nums) != len(set(issue_nums)):
         dupes = [n for n in set(issue_nums) if issue_nums.count(n) > 1]
         raise ValueError(f"issue_num 重复：{dupes}")
+
+    # 3. exits 字段校验
+    from signals.exit.base import ExitSignal
+    from signals.exit.fixed_hold import FixedHoldExit
+    from signals.exit.signal_driven import SignalDrivenExit
+
+    for key, cfg in reg.items():
+        if not cfg.exits:
+            continue
+        for e in cfg.exits:
+            if not isinstance(e, ExitSignal):
+                raise ValueError(
+                    f"策略 '{key}': exits 含非 ExitSignal 实例 {type(e).__name__}"
+                )
+        has_signal_exit = any(isinstance(e, SignalDrivenExit) for e in cfg.exits)
+        has_fixed_hold  = any(isinstance(e, FixedHoldExit)    for e in cfg.exits)
+        if has_signal_exit and not has_fixed_hold:
+            warnings.warn(
+                f"策略 '{key}': 仅 SignalDrivenExit 无 FixedHoldExit 兜底，"
+                f"信号永不触发会导致永久持仓。建议添加 FixedHoldExit。"
+            )
 
 
 def get_registry() -> dict[str, StrategyConfig]:

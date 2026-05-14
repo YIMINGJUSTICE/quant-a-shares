@@ -120,17 +120,10 @@ def publish(strategy_key: str, hold_days: int = 1) -> None:
     signal_fn = _build_signal_fn(cfg, daily_bars, universe_df, regime_dict, bars_by_date)
     print("\n[回测] 开始运行...")
     t1 = time.time()
-    # 合并策略专用引擎参数（打板等特殊模式），不影响其他策略
-    import copy
-    run_params = None
-    if cfg.engine_params_extra:
-        run_params = copy.deepcopy(BACKTEST_PARAMS)
-        run_params["backtest"].update(cfg.engine_params_extra)
 
     result_train, result_val, result_test = _run_split(
         signal_fn, trading_days, bars_by_date,
         exits=[FixedHoldExit(hold_days=hold_days)],
-        params=run_params,
     )
     print(f"[回测] 完成，耗时 {time.time()-t1:.1f}s")
 

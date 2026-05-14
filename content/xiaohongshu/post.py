@@ -106,33 +106,14 @@ def generate(
             auto = f"3年测{cfg.strategy_name}，数据让我清醒了"
         hook_title = auto[:22]
 
-    # ── 持仓描述 + intraday upside（打板专用）────────────────────────────────
-    ep = cfg.engine_params_extra
-    is_daiban = ep.get("use_signal_buy_price") and ep.get("exit_at_close")
-    if is_daiban:
-        # 计算平均盘中上行空间（卖出当日最高价 vs 收盘卖出价）
-        all_trades = result_train.trades + result_val.trades + result_test.trades
-        upside_vals = [
-            t.intraday_upside for t in all_trades
-            if t.intraday_upside is not None and t.intraday_upside > 0
-        ]
-        avg_upside = sum(upside_vals) / len(upside_vals) if upside_vals else 0.0
-        entry_exit_desc = (
-            "买入：T日盘中股价触达涨停价时挂单（= 前收 × 1.10），含封板和炸板\n"
-            f"卖出：T+1收盘价卖出，不做盘中分时操作\n"
-            f"⚠️ 注：T+1当日最高价平均比收盘高 {avg_upside:.1%}，"
-            "若盯盘择时卖出理论上可更高，但不在本次测试范围内"
-        )
-        hold_days_desc = "1日"
-        exit_desc      = "T+1收盘卖出"
-    elif hold_days == 1:
+    # ── 持仓描述 ─────────────────────────────────────────────────────────────
+    if hold_days == 1:
         hold_days_desc = "1日"
         exit_desc      = "次日开盘卖出"
-        entry_exit_desc = f"买入：T日收盘后扫描信号，T+1开盘价买入\n卖出：持有{hold_days_desc}，{exit_desc}"
     else:
         hold_days_desc = f"{hold_days}个交易日"
         exit_desc      = f"持满{hold_days}日后开盘卖出"
-        entry_exit_desc = f"买入：T日收盘后扫描信号，T+1开盘价买入\n卖出：持有{hold_days_desc}，{exit_desc}"
+    entry_exit_desc = f"买入：T日收盘后扫描信号，T+1开盘价买入\n卖出：持有{hold_days_desc}，{exit_desc}"
 
     # ── 回测结果 ─────────────────────────────────────────────────────────────
     results_text = "\n".join([
@@ -148,9 +129,7 @@ def generate(
 
     # ── 结论 ─────────────────────────────────────────────────────────────────
     # ── CTA 问句：NoteRx 要求与内容绑定的互动引导 ────────────────────────
-    if is_daiban:
-        cta_question = "👇 你也打过板吗？亏赚都聊聊，数据印证你的经历了吗？"
-    elif cfg.passed:
+    if cfg.passed:
         cta_question = f"👇 你试过{cfg.strategy_name}或类似方法吗？结果如何？"
     else:
         cta_question = f"👇 你有没有踩过这类坑？当时是什么感受，评论区聊聊～"
@@ -160,18 +139,11 @@ def generate(
 
     # ── setup（策略背景描述）────────────────────────────────────────────────
     # NoteRx: 开头需有"小白也能看懂"的入门描述，降低理解门槛
-    if is_daiban:
-        setup = (
-            f"{cfg.cover_description}\n\n"
-            "（小白解释：买当天涨停的股票，第二天收盘卖——这是散户最常见的操作之一）\n\n"
-            "数据不骗人，直接上结果。"
-        )
-    else:
-        setup = (
-            f"{cfg.cover_description}\n\n"
-            "（小白解释：用技术指标识别「买入信号」，第二天开盘买入——技术分析最常见的玩法）\n\n"
-            "逻辑通顺，实际呢？"
-        )
+    setup = (
+        f"{cfg.cover_description}\n\n"
+        "（小白解释：用技术指标识别「买入信号」，第二天开盘买入——技术分析最常见的玩法）\n\n"
+        "逻辑通顺，实际呢？"
+    )
 
     # ── hashtags：4基础 + 最多3个策略专属 = 6-7个（NoteRx: 6最优，4-8范围）──
     extras = cfg.hashtags_extra[:3] if cfg.hashtags_extra else [f"#{cfg.strategy_name.replace(' ', '')} #数据说话"]
