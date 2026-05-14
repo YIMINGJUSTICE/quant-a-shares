@@ -42,6 +42,7 @@ from run.run_strategy import (
 from run.screenshot_cards import screenshot_cards
 from run.post_scorer import score_post
 from run.strategy_registry import get_strategy
+from signals.exit.fixed_hold import FixedHoldExit
 
 CONTENT_PLAN = Path(__file__).parent.parent / "docs" / "content-plan.md"
 
@@ -127,7 +128,8 @@ def publish(strategy_key: str, hold_days: int = 1) -> None:
         run_params["backtest"].update(cfg.engine_params_extra)
 
     result_train, result_val, result_test = _run_split(
-        signal_fn, trading_days, bars_by_date, hold_days=hold_days,
+        signal_fn, trading_days, bars_by_date,
+        exits=[FixedHoldExit(hold_days=hold_days)],
         params=run_params,
     )
     print(f"[回测] 完成，耗时 {time.time()-t1:.1f}s")

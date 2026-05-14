@@ -113,13 +113,28 @@ class BacktestStage(Stage):
 
     def run(self, context: dict, **kwargs) -> dict:
         from run.run_strategy import _run_split
+        from signals.exit.fixed_hold import FixedHoldExit
 
+        cfg = context["strategy_config"]
         hold_days = kwargs.get("hold_days", 1)
+
+        # cfg.exits 显式声明 → 优先；否则 CLI --hold-days 转 FixedHoldExit
+        # 注：cfg.exits 字段在 Task 8 才加，此处 defensive access
+        cfg_exits = getattr(cfg, "exits", None) or None
+        if cfg_exits:
+            active_exits = cfg_exits
+            if hold_days != 1:
+                print(
+                    f"[info] 策略 {cfg.key} cfg.exits 显式声明，忽略 --hold-days={hold_days}"
+                )
+        else:
+            active_exits = [FixedHoldExit(hold_days=hold_days)]
+
         result_train, result_val, result_test = _run_split(
             context["signal_fn"],
             context["trading_days"],
             context["bars_by_date"],
-            hold_days=hold_days,
+            exits=active_exits,
         )
         context["result_train"] = result_train
         context["result_val"] = result_val

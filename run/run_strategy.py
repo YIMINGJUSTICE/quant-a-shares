@@ -35,6 +35,7 @@ from data.bao_fetcher import BaoFetcher
 from market.regime import MarketRegimeFilter
 from run.strategy_registry import StrategyConfig, get_registry, get_strategy
 from signals import SignalResult
+from signals.exit.base import ExitSignal
 from signals.exit.fixed_hold import FixedHoldExit
 
 # ── 回测参数 ─────────────────────────────────────────────────────────────────────
@@ -314,11 +315,12 @@ def _run_split(
     signal_fn,
     trading_days: list,
     _bars_by_date: dict,
-    hold_days: int = 1,
+    exits: List[ExitSignal],
     params: dict | None = None,
 ) -> tuple[BacktestResult, BacktestResult, BacktestResult]:
     """运行三段独立回测，返回 (result_train, result_val, result_test)。
 
+    exits: 退出信号列表，由调用方决定（pipeline 层处理 cfg.exits 优先级）
     params: 可选，覆盖全局 BACKTEST_PARAMS（打板等特殊策略专用）
     """
     effective_params = params if params is not None else BACKTEST_PARAMS
@@ -364,7 +366,7 @@ def _run_split(
             daily_bar_fn=daily_bar_fn,
             simple_exit_mode=True,
             next_day_open_fn=next_day_open_fn,
-            exits=[FixedHoldExit(hold_days=hold_days)],
+            exits=exits,
         )
         m = r.metrics
         print(f"\n{'─'*55}")
@@ -470,7 +472,8 @@ def main():
     print("\n[回测] 开始运行...")
     t1 = time.time()
     result_train, result_val, result_test = _run_split(
-        signal_fn, trading_days, _bars_by_date, hold_days=args.hold_days
+        signal_fn, trading_days, _bars_by_date,
+        exits=[FixedHoldExit(hold_days=args.hold_days)],
     )
     print(f"\n[回测] 完成，耗时 {time.time()-t1:.1f}s")
 
