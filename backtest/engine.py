@@ -154,10 +154,15 @@ class BacktestEngine:
                     if pos is None:
                         continue
 
+                    # daily_bar_fn 失败时用空 Series 兜底，让 ExitSignal 自己决定
+                    # （FixedHoldExit 不读 today_row 仍能 force-close，
+                    #   SignalDrivenExit NaN-safe 返回 False。这是关键的旧引擎行为兼容性：
+                    #   旧引擎 exit 分支不调 daily_bar_fn 直接 force-close，
+                    #   missing-bar 不能阻止 hold_days 兜底出场）
                     try:
                         today_row = daily_bar_fn(code, trading_day)
                     except Exception:
-                        continue
+                        today_row = pd.Series(dtype=float)
 
                     # 按列表顺序问每个 ExitSignal，先到者胜
                     decision = None
@@ -172,7 +177,11 @@ class BacktestEngine:
                         if decision.price_basis == "next_open":
                             exit_price = next_day_open_fn(code, trading_day)
                         elif decision.price_basis == "today_close":
-                            exit_price = float(today_row["close"])
+                            try:
+                                exit_price = float(today_row["close"])
+                            except (KeyError, TypeError):
+                                # today_row 空（daily_bar_fn 失败）时退到 next_open
+                                exit_price = next_day_open_fn(code, trading_day)
                         else:
                             raise ValueError(
                                 f"unknown price_basis: {decision.price_basis!r}"
