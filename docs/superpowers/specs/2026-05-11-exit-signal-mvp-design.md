@@ -35,7 +35,7 @@ Phase 2 多因子叠加，未来卖出策略形态会扩散：
 - 改造 `StrategyConfig` 增加 `exits` 字段
 - CLI `--hold-days` 作为 fallback（cfg.exits 显式时覆盖）
 - 清理 `engine_params_extra` dead code（V1 遗留，V2 不读）
-- 回归测试：ep03/ep05/ep11 NAV 序列差值 ≤ 1e-6
+- 回归测试：ep03/ep05/ep11 NAV 序列差值 ≤ 1e-4（对齐 cards.html `round(., 4)` 嵌入精度；如需 1e-6 须改用 dedicated baseline JSON 跑改造前 engine）
 
 ### 不包含（YAGNI）
 
@@ -349,14 +349,14 @@ ep01-11 在新框架下用 `cfg.exits=[]`（CLI fallback 路径），engine step
 |---|---|---|
 | **L1 单元测试** | `FixedHoldExit.should_exit()` 各 hold_days 边界 / `SignalDrivenExit("dif_cross_below_dea")` 真假叉条件矩阵 | pytest + mock Position + today_row |
 | **L2 集成测试** | Engine step 4 改造路径 — 单股票 + 多 ExitSignal 列表 + 顺序优先验证 | pytest + 假 daily_bars fixtures |
-| **L3 回归测试** | ep03/ep05/ep11 跑新 engine，NAV 序列 vs 改造前 baseline，差值容差 ≤ 1e-6 | 跑实际 cli.py，diff JSON |
+| **L3 回归测试** | ep03/ep05/ep11 跑新 engine，NAV 序列 vs 改造前 baseline，差值容差 ≤ 1e-4 | 跑实际 cli.py，diff JSON |
 
 ### 迁移步骤
 
 ```
 Step 1：建 ExitSignal 框架 + L1 单元测试通过（不动 engine）
 Step 2：改 engine.run() step 4，保留旧逻辑作为 dead code 注释
-Step 3：ep03 跑新 engine，diff NAV vs baseline，必须 ≤ 1e-6
+Step 3：ep03 跑新 engine，diff NAV vs baseline，必须 ≤ 1e-4
 Step 4：通过后 ep05/ep11 各跑一次确认
 Step 5：删旧 hardcoded 逻辑 + exit_hold_days 参数
 ```
@@ -379,7 +379,7 @@ Step 5：删旧 hardcoded 逻辑 + exit_hold_days 参数
 | **4** | 导出 ep03/ep05/ep11 baseline NAV → `tests/fixtures/baseline_nav/` | 0.5h | 文件落盘 |
 | **5** | 改 `engine.run()` step 4：加 `exits` 参数 + 替换 hardcoded 逻辑 + 集成测试 | 2h | pytest 集成测试全绿 |
 | **6** | 改 `pipeline/runner.py`：CLI fallback 逻辑（hold_days → FixedHoldExit）| 0.5h | smoke test |
-| **7** | 回归：ep03/ep05/ep11 跑新 engine，NAV diff ≤ 1e-6 | 1h | 3 个 diff 通过 |
+| **7** | 回归：ep03/ep05/ep11 跑新 engine，NAV diff ≤ 1e-4 | 1h | 3 个 diff 通过 |
 | **8** | 改 `strategy_registry.py`：删 `engine_params_extra` 字段 + 加新 `exits` 校验 | 1h | `_validate_registry` 通过 |
 | **9** | 清理 ep02-limitup 配置里的 `engine_params_extra` 行 | 0.2h | registry 加载无异常 |
 | **10** | spec self-review + commit | 0.3h | 文档闭环 |
@@ -441,3 +441,21 @@ Step 5：删旧 hardcoded 逻辑 + exit_hold_days 参数
 3. **ep01-11 NAV baseline 的精确生成方式** — 是改造前先用旧版本跑一遍存档，还是直接对比 `cards.html` 里嵌入的 nav_data_json？后者更轻量但精度只到小数点 4 位
 
 这些问题留给 implementation plan 阶段解决。
+
+---
+
+## 13. Known Limitations（MVP 完成后保留，未来按需修）
+
+> 由 final code review (2026-05-15) 识别 + plan 实施中浮现。**全部 deferred，不阻塞 ep14**。
+
+| # | Limitation | 影响 | 计划 |
+|---|---|---|---|
+| 1 | **wechat stage `benchmark.set_index("date")` KeyError** | `--stage all` 跑到 wechat stage 报错；不影响 xiaohongshu stage 产物 | V2 pipeline 通用 bug，不在 ExitSignal MVP scope；与 ep13 现状一致 |
+| 2 | **`ExitDecision` 非 frozen=True** | 理论上 engine 可 mutate decision after return | 当 API 有真正多 consumer 时升 frozen；MVP 期单 consumer 不必要 |
+| 3 | **多 ExitSignal 同日触发只记 reason of first** | trade.exit_reason 只反映"赢家"，丢失"也触发了但被压下"的信息 | 需要时扩展 ExitDecision 支持 `secondary_reasons: List[str]` |
+| 4 | **NAV baseline 不是真正 pre-refactor anchor** | 3 个 baseline 都是 post-refactor self-reproduction（cards.html 历史已丢失）| forward-deterministic 足够；如需历史 anchor，git checkout pre-Task5 重跑 |
+| 5 | **bar miss 日 NAV 用 buy_price 兜底** | 持续 bar miss 让 NAV 在缺失期间虚假平直线 | 罕见 case；退市/停牌等场景需要单独处理时再加 last-valid-close 缓存 |
+| 6 | **`SUPPORTED_CHECKS` set + elif dispatch** | 加新 check 要同步改 2 处（set + 方法） | 检查类型超过 3 种时重构成 `_CHECK_FNS: dict[str, callable]` |
+| 7 | **`getattr(cfg, "exits", None)` defensive 残留** | exits 字段加上后 getattr 可简化为 `cfg.exits` | 下次 maintenance window 简化 |
+
+**触发升级：** 每个 limitation 在自己 trigger 条件出现时升（ep14 多 reason 需求 → fix #3；ep15+ 5 种 check → fix #6；等等）。

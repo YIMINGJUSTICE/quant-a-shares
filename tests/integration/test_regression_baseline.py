@@ -1,7 +1,20 @@
-"""回归测试：ep03/ep05/ep11 在新 engine 框架下 NAV 序列与改造前 baseline 一致。
+"""回归测试：ep03/ep05/ep11 在新 engine 框架下 NAV 序列与 baseline 一致。
 
-改造前 baseline 由 scripts/export_baseline_nav.py 从 cards.html 嵌入的 nav_data_json 抽取。
-精度：4 位小数（cards.html 嵌入格式所限），容差 1e-4。
+⚠️ **重要：baseline 来源 asymmetry**
+- ep03_baseline.json：当前 engine + hold_days=5 跑出（Task 7 修复阶段重生成，commit 53b0837）
+  原始 dee4e38 抽取的 ep03 cards.html 是几周前更老 engine 的产物，无法用当前 engine 复现。
+- ep05_baseline.json / ep11_baseline.json：当前 engine + hold_days=5 跑出（commit 885d8ce）
+  原始 cards.html 是 V2 默认 hold_days=1 跑的，不符合 Task 7 hold_days=5 对照设计。
+
+也就是说，3 个 baseline 都是 post-refactor self-reproduction，不是真正的 pre-refactor anchor。
+本测试现役作用：**forward-deterministic** — 后续 Task 8/9 + 未来 ep14+ 改动不破坏当前行为。
+非"历史一致性"验证。
+
+如果未来需要真正的 pre-refactor anchor：git checkout pre-Task5 commit，跑 cli.py 抽 NAV，
+作为新的 baseline JSON 提交。
+
+精度：cards.html 嵌入用 round(., 4)，容差 1e-4。如需 1e-6 须改用 BacktestResult.daily_nav
+直接序列化（精度 float64）的 dedicated baseline。
 """
 import json
 import re

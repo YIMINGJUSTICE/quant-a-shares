@@ -203,6 +203,9 @@ class BacktestEngine:
                         risk_state = self._update_risk_state(risk_state, record)
                     else:
                         # 未离场，记当日收盘价用于 NAV 估值
+                        # 数据缺失日 NAV 用 buy_price 兜底（罕见 — BaoStock 数据正常时
+                        # 不会发生；持续 bar miss 会让 NAV 在缺失期间虚假平直线，
+                        # 退市/停牌等场景需要单独处理。当前为 known limitation。）
                         try:
                             closing_prices[code] = float(today_row["close"])
                         except (KeyError, TypeError):
