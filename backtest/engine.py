@@ -14,6 +14,8 @@ from risk import Portfolio, Position, RiskState, SizedOrder
 from risk.circuit import CircuitBreaker
 from risk.position import PositionSizer
 from signals import SignalResult
+from signals.exit.base import ExitSignal
+from signals.exit.fixed_hold import FixedHoldExit
 
 
 class BacktestEngine:
@@ -48,7 +50,7 @@ class BacktestEngine:
         daily_bar_fn: Callable[[str, date], pd.Series],
         simple_exit_mode: bool = False,
         next_day_open_fn: Optional[Callable[[str, date], float]] = None,
-        exit_hold_days: int = 1,
+        exits: Optional[List[ExitSignal]] = None,
     ) -> BacktestResult:
         """
         逐日驱动回测。
@@ -144,23 +146,50 @@ class BacktestEngine:
             today_closed_trades: List[TradeRecord] = []
 
             if simple_exit_mode:
+                # 默认兜底：未传 exits 时等同旧 exit_hold_days=1 行为
+                active_exits = exits if exits else [FixedHoldExit(hold_days=1)]
+
                 for code in list(portfolio.positions.keys()):
                     pos = portfolio.positions.get(code)
                     if pos is None:
                         continue
-                    if pos.hold_days >= exit_hold_days:
-                        open_price = next_day_open_fn(code, trading_day)
+
+                    try:
+                        today_row = daily_bar_fn(code, trading_day)
+                    except Exception:
+                        continue
+
+                    # 按列表顺序问每个 ExitSignal，先到者胜
+                    decision = None
+                    for exit_signal in active_exits:
+                        result = exit_signal.should_exit(pos, today_row)
+                        if result.should_exit:
+                            decision = result
+                            break
+
+                    if decision is not None:
+                        # 按 price_basis 路由价格（MVP 只用 next_open）
+                        if decision.price_basis == "next_open":
+                            exit_price = next_day_open_fn(code, trading_day)
+                        elif decision.price_basis == "today_close":
+                            exit_price = float(today_row["close"])
+                        else:
+                            raise ValueError(
+                                f"unknown price_basis: {decision.price_basis!r}"
+                            )
+
                         record = portfolio.close_position(
-                            code, open_price, self._sell_cost, trading_day, "next_open_exit"
+                            code, exit_price, self._sell_cost,
+                            trading_day, decision.reason,
                         )
                         trades.append(record)
                         today_closed_trades.append(record)
                         risk_state = self._update_risk_state(risk_state, record)
                     else:
+                        # 未离场，记当日收盘价用于 NAV 估值
                         try:
-                            bar = daily_bar_fn(code, trading_day)
-                            closing_prices[code] = float(bar["close"])
-                        except Exception:
+                            closing_prices[code] = float(today_row["close"])
+                        except (KeyError, TypeError):
                             closing_prices[code] = portfolio.positions[code].buy_price
 
                 # 日末回填机会成本字段

@@ -35,6 +35,7 @@ from data.bao_fetcher import BaoFetcher
 from market.regime import MarketRegimeFilter
 from run.strategy_registry import StrategyConfig, get_registry, get_strategy
 from signals import SignalResult
+from signals.exit.fixed_hold import FixedHoldExit
 
 # ── 回测参数 ─────────────────────────────────────────────────────────────────────
 # 成本模型：commission（双向佣金）+ slippage（单边滑点）+ 印花税（引擎按日期自动计算）
@@ -363,7 +364,7 @@ def _run_split(
             daily_bar_fn=daily_bar_fn,
             simple_exit_mode=True,
             next_day_open_fn=next_day_open_fn,
-            exit_hold_days=hold_days,
+            exits=[FixedHoldExit(hold_days=hold_days)],
         )
         m = r.metrics
         print(f"\n{'─'*55}")

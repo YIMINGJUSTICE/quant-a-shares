@@ -21,6 +21,7 @@ from typing import List
 from dateutil.relativedelta import relativedelta
 
 from backtest.engine import BacktestEngine
+from signals.exit.fixed_hold import FixedHoldExit
 
 
 # ── 数据结构 ──────────────────────────────────────────────────────────────────
@@ -164,7 +165,7 @@ def run_rolling(
             daily_bar_fn=_daily_bar,
             simple_exit_mode=True,
             next_day_open_fn=_next_open,
-            exit_hold_days=hold_days,
+            exits=[FixedHoldExit(hold_days=hold_days)],
         )
         m = r.metrics
         wr = m.get("win_rate", 0)
