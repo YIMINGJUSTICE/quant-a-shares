@@ -172,6 +172,9 @@ Code 出**模板和数据**，写作打磨交给 Cowork。
 | 小红书卡片模板 | `content/xiaohongshu/templates/`（v2 pipeline）/ `backtest/templates/`（v1） |
 | V2 pipeline 设计 spec | `docs/superpowers/specs/2026-05-02-v2-professional-upgrade-design.md` |
 | V2 pipeline 实施 plan | `docs/superpowers/plans/2026-05-02-v2-professional-upgrade.md` |
+| ExitSignal 出场判断器框架 | `signals/exit/`（基类 `base.py` + 子类 `fixed_hold.py` / `signal_driven.py`）|
+| ExitSignal MVP 设计 spec | `docs/superpowers/specs/2026-05-11-exit-signal-mvp-design.md` |
+| ExitSignal MVP 实施 plan | `docs/superpowers/plans/2026-05-11-exit-signal-mvp.md` |
 | 内容计划账本（机器可读） | `docs/content-plan.yaml` |
 | 内容计划详细规划（人类可读） | `docs/content-plan.md` |
 | 项目实时状态 | `docs/cowork/PROJECT_STATE.md` |
