@@ -179,9 +179,16 @@ class BacktestEngine:
                         elif decision.price_basis == "today_close":
                             try:
                                 exit_price = float(today_row["close"])
-                            except (KeyError, TypeError):
-                                # today_row 空（daily_bar_fn 失败）时退到 next_open
-                                exit_price = next_day_open_fn(code, trading_day)
+                            except (KeyError, TypeError) as e:
+                                # 与 spec § 3 决策 #10 "fail-fast 未知 basis" 对称：
+                                # today_close 明确请求但 close 不可用 = 数据契约违反，
+                                # 静默退到 next_open 会让 trade.exit_reason 与实际执行价不符
+                                # （如 SameDayCloseExit 触发但价格用 next_day 开盘 → 审计陷阱）
+                                raise ValueError(
+                                    f"price_basis='today_close' 但 today_row['close'] "
+                                    f"不可用 (code={code} date={trading_day}): {e}. "
+                                    f"daily_bar_fn 失败时不应使用 today_close basis."
+                                ) from e
                         else:
                             raise ValueError(
                                 f"unknown price_basis: {decision.price_basis!r}"
