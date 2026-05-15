@@ -15,7 +15,7 @@ from signals.exit.base import ExitSignal, ExitDecision
 class SignalDrivenExit(ExitSignal):
     """基于 today_row 预计算列触发的出场判定器。"""
 
-    SUPPORTED_CHECKS = {"dif_cross_below_dea"}
+    SUPPORTED_CHECKS = {"dif_cross_below_dea", "bearish_divergence"}
 
     def __init__(self, check: str):
         if check not in self.SUPPORTED_CHECKS:
@@ -27,6 +27,8 @@ class SignalDrivenExit(ExitSignal):
     def should_exit(self, position, today_row: pd.Series) -> ExitDecision:
         if self.check == "dif_cross_below_dea":
             return self._check_dif_cross_below_dea(today_row)
+        if self.check == "bearish_divergence":
+            return self._check_bearish_divergence(today_row)
         # 未来加新 check 时在此 elif
         return ExitDecision(should_exit=False, reason="")
 
@@ -42,6 +44,17 @@ class SignalDrivenExit(ExitSignal):
             return ExitDecision(
                 should_exit=True,
                 reason="dif_cross_below_dea",
+                price_basis="next_open",
+            )
+        return ExitDecision(should_exit=False, reason="")
+
+    def _check_bearish_divergence(self, today_row: pd.Series) -> ExitDecision:
+        """顶背离：由 pipeline.enrich_macd_divergence 预计算 _is_bearish_divergence 列触发。"""
+        flag = today_row.get("_is_bearish_divergence")
+        if pd.notna(flag) and bool(flag):
+            return ExitDecision(
+                should_exit=True,
+                reason="bearish_divergence",
                 price_basis="next_open",
             )
         return ExitDecision(should_exit=False, reason="")
