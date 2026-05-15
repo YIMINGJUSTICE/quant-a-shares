@@ -188,6 +188,10 @@ def _load_data(
     )
     daily_bars["_dif_prev"] = daily_bars.groupby("code")["_dif"].transform(lambda s: s.shift(1))
     daily_bars["_dea_prev"] = daily_bars.groupby("code")["_dea"].transform(lambda s: s.shift(1))
+    # MACD 背离预计算（仅 macd_divergence 策略需要）
+    if cfg.key == "macd_divergence":
+        from pipeline.enrich_macd_divergence import enrich_macd_divergence
+        daily_bars = enrich_macd_divergence(daily_bars)
     # KDJ 预计算（仅 KDJ 策略需要；标准参数 9/3/3）
     if cfg.key == "kdj":
         _low9  = grp["low"].transform(lambda s: s.rolling(9, min_periods=9).min())
