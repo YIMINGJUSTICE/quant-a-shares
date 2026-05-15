@@ -104,6 +104,9 @@ def _build_registry() -> dict[str, StrategyConfig]:
     from signals.rsi_signal        import RSISignal
     from signals.bollinger_signal  import BollingerSignal
     from signals.macd_zeroline_signal import MACDZeroLineSignal
+    from signals.macd_divergence_signal import MACDDivergenceSignal
+    from signals.exit.signal_driven import SignalDrivenExit
+    from signals.exit.fixed_hold import FixedHoldExit
 
     return {
 
@@ -619,6 +622,59 @@ def _build_registry() -> dict[str, StrategyConfig]:
             multi_hold_days=[1, 5, 10, 20],
             comparison_strategy_key="macd",
             comparison_label="ep03 普通金叉",
+        ),
+
+        "macd_divergence": StrategyConfig(
+            key="macd_divergence",
+            issue_num=14,
+            signal_class=MACDDivergenceSignal,
+            cap_min_b=MACDDivergenceSignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDDivergenceSignal.MARKET_CAP_MAX_B,
+            signal_type="MACD_DIV",
+            strategy_name="MACD 底背离策略",
+            strategy_conditions=(
+                "底背离入场（价格创新低 + DIF 抬升 ≥ 0.05）· "
+                "顶背离/30 日兜底出场 · 5/5 fractal pivot 确认 · 标准 12/26/9 · 市值 50-500 亿"
+            ),
+            passed=False,
+            insight=(
+                "<strong>底背离入场 + 顶背离出场，3 年实测怎么样？</strong>"
+                "（待回测后填具体数字）"
+            ),
+            cover_description=(
+                "教科书说 MACD 背离能预知反转。"
+                "我用严格 pivot 确认 + 阈值过滤，把所有水分挤干——"
+                "3 年 A 股，反着市场买，真的能「别墅靠大海」吗？"
+            ),
+            cover_hook_lines=[
+                {"text": "MACD",          "accent": False, "sm": False},
+                {"text": "反着买",         "accent": True,  "sm": False},
+                {"text": "别墅靠大海？",   "accent": False, "sm": True},
+            ],
+            post_title="MACD反着买，别墅靠大海？",
+            insight_title="背离能预知反转？<em>3 年实测...</em>",
+            summary="（回测后填）",
+            findings=[],
+            nav_chart_subtitle="MACD 底背离 T+1买入 · 顶背离/30日兜底卖出",
+            hashtags_extra=["#MACD", "#MACD背离", "#技术指标", "#A股回测"],
+            explainer_title="什么是 MACD 背离？",
+            explainer_body=(
+                "MACD 背离指价格和 DIF 指标「说反话」。"
+                "底背离：价格创新低但 DIF 反而抬高（动能衰竭，可能反弹）。"
+                "顶背离：价格创新高但 DIF 反而走低（动能衰竭，可能回落）。"
+                "教科书说它能「提前预知反转」——3 年 A 股全量数据，真的吗？"
+            ),
+            explainer_chart_type="macd_divergence",
+            explainer_chart_label="示意图：价格创新低，但 DIF 抬升 = 底背离",
+            upcoming_1_name="MACD+KDJ 共振", upcoming_1_teaser="单指标失效，多指标组合呢？", upcoming_1_emoji="🔄",
+            upcoming_2_name="死叉就跑", upcoming_2_teaser="不等顶背离，DIF 死叉就卖", upcoming_2_emoji="🚪",
+            multi_hold_days=[10, 20, 30, 60],
+            comparison_strategy_key="macd",
+            comparison_label="ep03 普通金叉",
+            exits=[
+                SignalDrivenExit(check="bearish_divergence"),
+                FixedHoldExit(hold_days=30),
+            ],
         ),
 
     }
