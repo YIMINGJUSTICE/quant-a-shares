@@ -970,40 +970,64 @@ body {
   }
 
   function buildMACDDivergenceCharts() {
-    // ── 价格序列（hand-coded）：两个明显低点，第二个更低 ──────────────────
-    // 0-7: 110 → 95 缓慢下跌；8-13: 95 → 91 → 95 第一 V 形（pivot_low_1=91）
-    // 14-20: 95 → 102 反弹；21-27: 102 → 89 → 87 第二 V 形（pivot_low_2=87 < 91）
-    // 28-N: 87 → 95+ 反弹
+    // 本图局部 N=60（不影响其他 builder 的全局 N）
+    const N = 60;
+    const labels = Array.from({ length: N }, (_, i) => i + 1);
+
+    // ── 价格序列（hand-coded，60 个点）——一图讲完底背离买 + 顶背离卖 ─────
+    // 段 1：底背离入场（i=0~28），段 2：顶背离出场（i=29~59）
     const priceAnchors = [
-      // i=0..7（缓慢下跌 110→95）
-      110, 108.5, 107, 105.5, 103, 101, 98.5, 96.5,
-      // i=8..13（第一 V 形 95→91→95）
-      95, 93, 91.5, 91, 92.5, 94.5,
-      // i=14..20（反弹 95→102）
+      // i=0..7   缓跌 110→96
+      110, 108, 106, 104, 102, 100, 98, 96,
+      // i=8..13  第一 V 形 96→91→96 (pivot_low_1=91 at i=11)
+      95, 93, 91.6, 91, 92.5, 94.5,
+      // i=14..20 反弹 96→102
       96, 97.5, 99, 100, 101, 101.5, 102,
-      // i=21..27（第二 V 形 102→89→87）
-      100.5, 98, 95, 92, 89.5, 88, 87,
-      // i=28..N（反弹 87→95+）
-      88.5, 90, 91.5, 93, 94, 95, 95.8, 96.5, 97, 97.5, 98, 98.3, 98.5,
+      // i=21..27 第二 V 形 102→87→90 (pivot_low_2=87 at i=25)
+      100, 96, 92, 89, 87.5, 87, 88.5,
+      // i=28      买入后小幅起步
+      90,
+      // i=29..37  持续上涨 93→105→118
+      93, 96, 99, 102, 105, 108, 111, 114, 118,
+      // i=38..43  第一 ∧ 形 118→124→118 (pivot_high_1=124 at i=40)
+      120, 122.5, 124, 123, 121, 118,
+      // i=44..48  回调 118→112
+      117, 115.5, 114, 113, 112,
+      // i=49..55  第二 ∧ 形 112→127→124 (pivot_high_2=127 at i=52)
+      114.5, 118, 122, 127, 126.5, 125.5, 124,
+      // i=56..59  卖出后下跌 124→115
+      121, 119, 117, 115,
     ];
     const prices = [];
     for (let i = 0; i < N; i++) {
-      const v = i < priceAnchors.length ? priceAnchors[i] : priceAnchors[priceAnchors.length - 1] + (i - priceAnchors.length + 1) * 0.1;
+      const v = i < priceAnchors.length ? priceAnchors[i] : priceAnchors[priceAnchors.length - 1];
       prices.push(+v.toFixed(2));
     }
 
-    // ── DIF 序列（hand-coded）：第一低点 DIF≈-1.2，第二低点 DIF≈-0.5（抬升 = 底背离） ──
+    // ── DIF 序列（hand-coded，60 个点）─────────────────────────────────
+    // 底背离段：pivot_low_1 DIF≈-1.2，pivot_low_2 DIF≈-0.5（抬升 0.7）
+    // 顶背离段：pivot_high_1 DIF≈+1.5，pivot_high_2 DIF≈+0.9（下降 0.6）
     const difAnchors = [
-      // i=0..7（DIF 跟随价格下跌走低）
+      // i=0..7  DIF 随价格下跌走低 0.2→-1.15
       0.2, 0.0, -0.2, -0.4, -0.6, -0.8, -1.0, -1.15,
-      // i=8..13（第一低点附近 DIF≈-1.2）
-      -1.2, -1.22, -1.2, -1.15, -1.05, -0.9,
-      // i=14..20（反弹 DIF 抬头）
-      -0.7, -0.5, -0.3, -0.15, -0.05, 0.0, 0.05,
-      // i=21..27（价格再创新低，但 DIF 跌幅明显减弱，到第二低点 ≈ -0.5）
-      0.0, -0.1, -0.2, -0.3, -0.4, -0.48, -0.5,
-      // i=28..N（反弹 DIF 强势抬升）
-      -0.4, -0.25, -0.1, 0.05, 0.15, 0.25, 0.35, 0.42, 0.48, 0.52, 0.55, 0.57, 0.58,
+      // i=8..13 第一低点附近 DIF≈-1.2
+      -1.2, -1.22, -1.2, -1.2, -1.1, -0.95,
+      // i=14..20 反弹 DIF 抬头
+      -0.75, -0.55, -0.35, -0.2, -0.1, -0.02, 0.05,
+      // i=21..27 价格再创新低但 DIF 跌幅减弱，第二低点 ≈-0.5
+      0.0, -0.15, -0.28, -0.40, -0.48, -0.50, -0.42,
+      // i=28      买入后 DIF 抬升
+      -0.30,
+      // i=29..37 DIF 持续抬升进入正区
+      -0.15, 0.0, 0.2, 0.4, 0.6, 0.85, 1.05, 1.25, 1.4,
+      // i=38..43 第一高点附近 DIF≈+1.5
+      1.45, 1.48, 1.5, 1.45, 1.35, 1.25,
+      // i=44..48 回调 DIF 下行
+      1.15, 1.05, 0.95, 0.88, 0.82,
+      // i=49..55 价格再创新高但 DIF 抬升乏力，第二高点 ≈+0.9
+      0.85, 0.85, 0.88, 0.90, 0.88, 0.82, 0.75,
+      // i=56..59 卖出后 DIF 走弱
+      0.55, 0.35, 0.15, -0.05,
     ];
     const dif = [];
     for (let i = 0; i < N; i++) {
@@ -1013,69 +1037,109 @@ body {
     const dea  = ema(dif, 9);
     const hist = dif.map((v, i) => +(v - dea[i]).toFixed(3));
 
-    // 两个 pivot 位置（与上面 priceAnchors 对应）
-    const pivot1 = 11;  // 第一低点（price≈91，DIF≈-1.2）
-    const pivot2 = 27;  // 第二低点（price≈87，DIF≈-0.5）
+    // 4 个 pivot 位置（与 anchor 索引对应）
+    const pivotLow1  = 11;  // 第一低点（price≈91, DIF≈-1.2）
+    const pivotLow2  = 25;  // 第二低点（price≈87, DIF≈-0.5）— 买入
+    const pivotHigh1 = 40;  // 第一高点（price≈124, DIF≈+1.5）
+    const pivotHigh2 = 52;  // 第二高点（price≈127, DIF≈+0.9）— 卖出
 
     document.getElementById("legendRow").innerHTML = `
       <div class="legend-item"><div class="legend-line" style="background:#1D1D1F"></div><span class="legend-label">价格</span></div>
       <div class="legend-item"><div class="legend-line" style="background:#FF6500"></div><span class="legend-label">DIF</span></div>
       <div class="legend-item"><div class="legend-line" style="background:#5E5CE6"></div><span class="legend-label">DEA</span></div>
-      <div class="legend-item"><div class="legend-line" style="background:#30D158;height:6px;border-radius:2px"></div><span class="legend-label">柱状</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#34C759;height:6px;border-radius:2px"></div><span class="legend-label">买入</span></div>
+      <div class="legend-item"><div class="legend-line" style="background:#FF3B30;height:6px;border-radius:2px"></div><span class="legend-label">卖出</span></div>
     `;
 
-    // 价格图竖线插件：两个低点竖线 + 第二低点标注"底背离！买入↑"
+    // 价格图竖线插件：4 条竖线 + 底/顶连线 + 买入/卖出标注
     const priceDivergencePlugin = {
       id: "priceDivergence",
       afterDatasetsDraw(chart) {
         const { ctx, chartArea, scales } = chart;
-        // 两条竖线
-        [pivot1, pivot2].forEach((idx, k) => {
+        // 4 条竖线：低点用紫/绿，高点用紫/红
+        const pivotConfigs = [
+          [pivotLow1,  "rgba(94,92,230,0.55)"],
+          [pivotLow2,  "#34C759"],
+          [pivotHigh1, "rgba(94,92,230,0.55)"],
+          [pivotHigh2, "#FF3B30"],
+        ];
+        pivotConfigs.forEach(([idx, color]) => {
           const x = scales.x.getPixelForValue(idx);
           ctx.save();
           ctx.beginPath();
           ctx.moveTo(x, chartArea.top);
           ctx.lineTo(x, chartArea.bottom);
-          ctx.strokeStyle = k === 0 ? "rgba(94,92,230,0.7)" : "#FF3B30";
+          ctx.strokeStyle = color;
           ctx.lineWidth = 1.5;
           ctx.setLineDash([3, 2]);
           ctx.stroke();
           ctx.setLineDash([]);
           ctx.restore();
         });
-        // 价格连线（两个低点之间，红虚线表示"price 新低"）
-        ctx.save();
-        ctx.beginPath();
-        const x1 = scales.x.getPixelForValue(pivot1);
-        const y1 = scales.y.getPixelForValue(prices[pivot1]);
-        const x2 = scales.x.getPixelForValue(pivot2);
-        const y2 = scales.y.getPixelForValue(prices[pivot2]);
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.strokeStyle = "#FF3B30";
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash([4, 3]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        // 端点圆点
-        [[x1, y1], [x2, y2]].forEach(([px, py]) => {
+
+        // 通用：两点连虚线 + 端点圆点
+        const drawDashedSegment = (a, b, color) => {
+          const xa = scales.x.getPixelForValue(a);
+          const ya = scales.y.getPixelForValue(prices[a]);
+          const xb = scales.x.getPixelForValue(b);
+          const yb = scales.y.getPixelForValue(prices[b]);
+          ctx.save();
           ctx.beginPath();
-          ctx.fillStyle = "#FF3B30";
-          ctx.arc(px, py, 3, 0, Math.PI * 2);
-          ctx.fill();
-        });
-        // 第二低点标注"底背离！买入↑"
-        ctx.fillStyle = "#FF3B30";
-        ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "top";
-        ctx.fillText("底背离！买入↑", x2, chartArea.top + 4);
-        // "price 新低" 小字标在连线右上
+          ctx.moveTo(xa, ya);
+          ctx.lineTo(xb, yb);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([4, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          [[xa, ya], [xb, yb]].forEach(([px, py]) => {
+            ctx.beginPath();
+            ctx.fillStyle = color;
+            ctx.arc(px, py, 3, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.restore();
+          return { xa, ya, xb, yb };
+        };
+
+        // 底背离段：pivot_low_1 → pivot_low_2 连线 + "price 新低" 小字
+        const bot = drawDashedSegment(pivotLow1, pivotLow2, "#FF3B30");
+        ctx.save();
         ctx.fillStyle = "rgba(255,59,48,0.85)";
         ctx.font = "7px 'SF Pro Display','Inter',sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText("price 新低", (x1 + x2) / 2, Math.max(y1, y2) - 4);
+        ctx.fillText("price 新低", (bot.xa + bot.xb) / 2, Math.max(bot.ya, bot.yb) + 14);
+        ctx.restore();
+
+        // 顶背离段：pivot_high_1 → pivot_high_2 连线 + "price 新高" 小字
+        const top = drawDashedSegment(pivotHigh1, pivotHigh2, "#FF3B30");
+        ctx.save();
+        ctx.fillStyle = "rgba(255,59,48,0.85)";
+        ctx.font = "7px 'SF Pro Display','Inter',sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText("price 新高", (top.xa + top.xb) / 2, Math.min(top.ya, top.yb) - 14);
+        ctx.restore();
+
+        // 买入标注（pivot_low_2 上方，绿色）
+        ctx.save();
+        const xBuy = scales.x.getPixelForValue(pivotLow2);
+        ctx.fillStyle = "#34C759";
+        ctx.font = "bold 9px 'SF Pro Display','Inter',sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText("买入 ↑", xBuy, chartArea.top + 4);
+        ctx.restore();
+
+        // 卖出标注（pivot_high_2 上方，红色）
+        ctx.save();
+        const xSell = scales.x.getPixelForValue(pivotHigh2);
+        ctx.fillStyle = "#FF3B30";
+        ctx.font = "bold 9px 'SF Pro Display','Inter',sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText("卖出 ↓", xSell, chartArea.top + 4);
         ctx.restore();
       }
     };
@@ -1115,25 +1179,32 @@ body {
       },
     });
 
-    // MACD 图竖线插件 + DIF/DEA 折线 + 抬升连线
+    // MACD 图竖线 + DIF/DEA 折线 + 底背离抬升 / 顶背离下降 连线
     const indicatorDivergencePlugin = {
       id: "indicatorDivergence",
       afterDatasetsDraw(chart) {
         const { ctx, scales, chartArea } = chart;
-        // 两条竖线（与价格图对齐）
-        [pivot1, pivot2].forEach((idx, k) => {
+        // 4 条竖线（与价格图对齐）
+        const pivotConfigs = [
+          [pivotLow1,  "rgba(94,92,230,0.55)"],
+          [pivotLow2,  "#34C759"],
+          [pivotHigh1, "rgba(94,92,230,0.55)"],
+          [pivotHigh2, "#FF3B30"],
+        ];
+        pivotConfigs.forEach(([idx, color]) => {
           const x = scales.x.getPixelForValue(idx);
           ctx.save();
           ctx.beginPath();
           ctx.moveTo(x, chartArea.top);
           ctx.lineTo(x, chartArea.bottom);
-          ctx.strokeStyle = k === 0 ? "rgba(94,92,230,0.7)" : "#30D158";
+          ctx.strokeStyle = color;
           ctx.lineWidth = 1.5;
           ctx.setLineDash([3, 2]);
           ctx.stroke();
           ctx.setLineDash([]);
           ctx.restore();
         });
+
         // DIF / DEA 折线
         [[dif, "#FF6500"], [dea, "#5E5CE6"]].forEach(([data, color]) => {
           ctx.save();
@@ -1148,33 +1219,50 @@ body {
           ctx.stroke();
           ctx.restore();
         });
-        // 两个低点处 DIF 值连线（绿虚线表示"DIF 抬升"）
-        const x1 = scales.x.getPixelForValue(pivot1);
-        const y1 = scales.y.getPixelForValue(dif[pivot1]);
-        const x2 = scales.x.getPixelForValue(pivot2);
-        const y2 = scales.y.getPixelForValue(dif[pivot2]);
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.strokeStyle = "#30D158";
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([4, 3]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        // 端点圆点
-        [[x1, y1], [x2, y2]].forEach(([px, py]) => {
+
+        // 通用：两点 DIF 值连虚线 + 端点圆点
+        const drawDifSegment = (a, b, color) => {
+          const xa = scales.x.getPixelForValue(a);
+          const ya = scales.y.getPixelForValue(dif[a]);
+          const xb = scales.x.getPixelForValue(b);
+          const yb = scales.y.getPixelForValue(dif[b]);
+          ctx.save();
           ctx.beginPath();
-          ctx.fillStyle = "#30D158";
-          ctx.arc(px, py, 4, 0, Math.PI * 2);
-          ctx.fill();
-        });
-        // "DIF 抬升" 标注
+          ctx.moveTo(xa, ya);
+          ctx.lineTo(xb, yb);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          [[xa, ya], [xb, yb]].forEach(([px, py]) => {
+            ctx.beginPath();
+            ctx.fillStyle = color;
+            ctx.arc(px, py, 4, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.restore();
+          return { xa, ya, xb, yb };
+        };
+
+        // 底背离：pivot_low_1 → pivot_low_2 DIF 抬升（绿虚线）
+        const botSeg = drawDifSegment(pivotLow1, pivotLow2, "#30D158");
+        ctx.save();
         ctx.fillStyle = "#30D158";
         ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText("DIF 抬升 ↑", (x1 + x2) / 2, Math.min(y1, y2) - 4);
+        ctx.fillText("DIF 抬升 ↑", (botSeg.xa + botSeg.xb) / 2, Math.min(botSeg.ya, botSeg.yb) - 4);
+        ctx.restore();
+
+        // 顶背离：pivot_high_1 → pivot_high_2 DIF 下降（绿虚线）
+        const topSeg = drawDifSegment(pivotHigh1, pivotHigh2, "#30D158");
+        ctx.save();
+        ctx.fillStyle = "#30D158";
+        ctx.font = "bold 8px 'SF Pro Display','Inter',sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText("DIF 下降 ↓", (topSeg.xa + topSeg.xb) / 2, Math.max(topSeg.ya, topSeg.yb) + 4);
         ctx.restore();
       }
     };
