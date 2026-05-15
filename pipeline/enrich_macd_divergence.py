@@ -25,6 +25,16 @@ LEFT = 5
 RIGHT = 5
 DIF_MIN_SEP = 0.05
 
+# 显式声明新增 8 列的 dtype, 避免子串匹配脆弱约定
+FLOAT_COLS = {
+    "_prev_pivot_low_close", "_prev_pivot_low_dif",
+    "_prev_pivot_high_close", "_prev_pivot_high_dif",
+}
+BOOL_COLS = {
+    "_is_pivot_low_confirmed", "_is_pivot_high_confirmed",
+    "_is_bullish_divergence", "_is_bearish_divergence",
+}
+
 
 def enrich_macd_divergence(daily_bars: pd.DataFrame) -> pd.DataFrame:
     """按股票 groupby 计算 pivot + divergence 标识列.
@@ -39,13 +49,10 @@ def enrich_macd_divergence(daily_bars: pd.DataFrame) -> pd.DataFrame:
     # 空 DataFrame: 直接返回带 8 个新列的空副本, 避免 pd.concat 空列表炸
     if len(daily_bars) == 0:
         out = daily_bars.copy()
-        for col in (
-            "_is_pivot_low_confirmed", "_is_pivot_high_confirmed",
-            "_prev_pivot_low_close", "_prev_pivot_low_dif",
-            "_prev_pivot_high_close", "_prev_pivot_high_dif",
-            "_is_bullish_divergence", "_is_bearish_divergence",
-        ):
-            out[col] = pd.Series([], dtype=float if "close" in col or "dif" in col else bool)
+        for col in FLOAT_COLS:
+            out[col] = pd.Series([], dtype=float)
+        for col in BOOL_COLS:
+            out[col] = pd.Series([], dtype=bool)
         return out
 
     out_frames = []

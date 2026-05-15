@@ -1,4 +1,4 @@
-"""测试 _enrich_macd_divergence_columns 函数的 5 个不变量 + 完整链路."""
+"""测试 enrich_macd_divergence 函数的 5 个不变量 + 完整链路."""
 import numpy as np
 import pandas as pd
 import pytest
@@ -128,6 +128,17 @@ def test_empty_dataframe():
         "_is_bullish_divergence", "_is_bearish_divergence",
     ):
         assert col in out.columns
+    # dtype 显式校验: float 列与 bool 列各自的类型正确
+    for col in (
+        "_prev_pivot_low_close", "_prev_pivot_low_dif",
+        "_prev_pivot_high_close", "_prev_pivot_high_dif",
+    ):
+        assert out[col].dtype == float, f"{col} 应为 float dtype"
+    for col in (
+        "_is_pivot_low_confirmed", "_is_pivot_high_confirmed",
+        "_is_bullish_divergence", "_is_bearish_divergence",
+    ):
+        assert out[col].dtype == bool, f"{col} 应为 bool dtype"
 
 
 def test_missing_required_column_raises():
