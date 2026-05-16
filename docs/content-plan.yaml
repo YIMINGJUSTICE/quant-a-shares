@@ -141,10 +141,15 @@ phase_2_xhs_schedule:
     wechat_deep_version: false
   - num: 14
     key: macd_divergence
-    name: MACD 底背驰
+    name: MACD 底背离/顶背离（裸信号）
     rationale: 评论区第二高呼声（"金叉没用，背离才管用"），连"高级版"都失败
-    xiaohongshu_status: planned
-    wechat_deep_version: false
+    xiaohongshu_status: data_ready  # 2026-05-16 实施完成，等待 Cowork 文案打磨
+    wechat_deep_version: deferred    # 整合到 ep14+5 公众号深度长文
+    backtest_summary:
+      total_trades: 707
+      bear_2022: {trades: 142, win_rate: 0.303, annual: -0.378}
+      side_2023: {trades: 397, win_rate: 0.416, annual: -0.176}
+      bull_2024: {trades: 168, win_rate: 0.298, annual: -0.102}
   - num: 15
     key: macd_rsi
     name: MACD + RSI 共振
@@ -287,3 +292,18 @@ wechat_opening_14_weeks:
     type: cross_episode
     topic: "11 个单因子有同一个致命问题（Phase 1 收官 + Phase 2 预告）"
     status: planned
+  - week: 15
+    type: methodology
+    topic: "让 GPT 审了我的 MACD 背离回测——5 个让回测更专业的细节"
+    status: planned
+    notes: |
+      整合 GPT 对 ep14 macd_divergence 的客观审议:
+        1. close → low/high (swing structure)
+        2. absolute → relative threshold (跨资产鲁棒)
+        3. min_pivot_spacing 显式约束(虽 fractal 隐式保证 ≥ LEFT+1)
+        4. 严格唯一 vs 允许平台底
+        5. right bars sensitivity (2/2 vs 5/5 vs 7/7)
+      每项做对照回测,数据驱动论述。
+      meta-narrative: AI 互审 → 改进的协作范式。
+      ep14 707 笔 baseline 作为支撑,每个改动跟 baseline 比胜率/收益变多少。
+    source_drafts: docs/drafts/wechat-divergence-deepdive-outline.md
