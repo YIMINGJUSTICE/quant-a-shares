@@ -453,7 +453,10 @@ def generate_social_cards(
     train_d = _extract_card_data(result_train, years)
     val_d   = _extract_card_data(result_val,   years)
     test_d  = _extract_card_data(result_test,  years)
-    nav_color = "#30D158" if passed else "#FF3B30"
+    # A 股颜色: 红涨绿跌（与欧美/加密相反）
+    # passed=True  → 策略赚 → 红色 #FF3B30
+    # passed=False → 策略亏 → 绿色 #30D158
+    nav_color = "#FF3B30" if passed else "#30D158"
 
     # 三段 NAV 首尾衔接，用于数据卡收益曲线
     combined_nav = _chain_nav(result_train.daily_nav, result_val.daily_nav, result_test.daily_nav)

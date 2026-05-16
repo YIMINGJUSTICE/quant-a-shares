@@ -34,7 +34,13 @@ class StrategyConfig:
     insight: str               # 核心结论 HTML（保留兼容旧版 strategy_card）
     cover_description: str     # 封面一句话（口语化，简短）
     cover_type: str = "c"      # "c"=单策略问题钩子型，"b"=双策略对比型
-    cover_hook_lines: list = field(default_factory=list)  # 封面C大标题行列表，每条 {text, accent, sm}
+    cover_hook_lines: list = field(default_factory=list)
+    # cover_hook_lines: 封面 C 大标题行列表，每条 {text, accent, sm}
+    # ⚠️ accent 规则（自 ep14 起统一执行,以前的 ep 已发布不回溯）:
+    #   策略名/技术指标关键词（MACD、KDJ、RSI、布林带、均线、量价 等）
+    #   永远 accent=True 高亮，不管出现在第几行。
+    #   钩子文案（"真能赚？" "测完沉默了" 等）保持 accent=False。
+    #   Why: 封面 1.5s 决策窗口里,读者先记的是"测什么",不是"我的感叹"
     post_title: str = ""       # 小红书标题（≤20字），空时自动生成
 
     # ── 结论卡（insight_card.html）专用 ─────────────────────────────────
@@ -647,8 +653,8 @@ def _build_registry() -> dict[str, StrategyConfig]:
                 "3 年 A 股，反着市场买，真的能「别墅靠大海」吗？"
             ),
             cover_hook_lines=[
-                {"text": "MACD",          "accent": False, "sm": False},
-                {"text": "反着买",         "accent": True,  "sm": False},
+                {"text": "MACD",          "accent": True,  "sm": False},
+                {"text": "反着买",         "accent": False, "sm": False},
                 {"text": "别墅靠大海？",   "accent": False, "sm": True},
             ],
             post_title="MACD反着买，别墅靠大海？",

@@ -73,15 +73,18 @@ body {
   white-space: nowrap;
   flex-shrink: 0;
 }
+/* A 股颜色: 红涨绿跌（与欧美 UI 通用语义相反）
+   verdict.fail = 策略亏 = 跌 = 绿色
+   verdict.pass = 策略赚 = 涨 = 红色 */
 .verdict.fail {
-  background: #FFF1F0;
-  color: #FF3B30;
-  border: 1px solid #FFD4D0;
-}
-.verdict.pass {
   background: #F0FFF4;
   color: #30D158;
   border: 1px solid #BDEFD0;
+}
+.verdict.pass {
+  background: #FFF1F0;
+  color: #FF3B30;
+  border: 1px solid #FFD4D0;
 }
 
 /* 年份芯片 */
@@ -112,8 +115,9 @@ body {
   line-height: 1;
   letter-spacing: -0.01em;
 }
-.yr-val.bad { color: #FF3B30; }
-.yr-val.ok  { color: #30D158; }
+/* A 股颜色: bad=亏=跌=绿 / ok=赚=涨=红 */
+.yr-val.bad { color: #30D158; }
+.yr-val.ok  { color: #FF3B30; }
 .yr-wr {
   font-size: 8px;
   font-weight: 500;
@@ -147,7 +151,8 @@ body {
   color: #1D1D1F;
   letter-spacing: -0.01em;
 }
-.m-val.bad     { color: #FF3B30; }
+/* A 股: bad=跌=绿 / neutral=持平=橙(中性色不变) */
+.m-val.bad     { color: #30D158; }
 .m-val.neutral { color: #FF9F0A; }
 
 /* NAV 曲线 */
