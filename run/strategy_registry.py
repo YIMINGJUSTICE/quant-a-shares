@@ -34,6 +34,11 @@ class StrategyConfig:
     insight: str               # 核心结论 HTML（保留兼容旧版 strategy_card）
     cover_description: str     # 封面一句话（口语化，简短）
     cover_type: str = "c"      # "c"=单策略问题钩子型，"b"=双策略对比型
+    # 卖出描述覆盖（如策略用 SignalDrivenExit 组合，写一句话覆盖 post.txt 默认 hold_days 模板）
+    # 例: ep14 macd_divergence = "出现顶背离 T+1 卖出；30 日内未触发则强制平仓"
+    # 留空 → fallback 到 CLI --hold-days 自动生成 "持有 N 日,持满 N 日后开盘卖出"
+    exit_description: str = ""
+
     cover_hook_lines: list = field(default_factory=list)
     # cover_hook_lines: 封面 C 大标题行列表，每条 {text, accent, sm}
     # ⚠️ accent 规则（自 ep14 起统一执行,以前的 ep 已发布不回溯）:
@@ -644,8 +649,11 @@ def _build_registry() -> dict[str, StrategyConfig]:
             ),
             passed=False,
             insight=(
-                "<strong>底背离入场 + 顶背离出场，3 年实测怎么样？</strong>"
-                "（待回测后填具体数字）"
+                "<strong>背离不是没用，只是不够用。</strong>"
+                "3 年 707 笔交易，胜率比单纯金叉高出 10+ 个点（震荡市 41.6%），"
+                "但 <span class=\"highlight\">三段全负：熊 -37.8% / 震荡 -17.6% / 牛 -10.2%</span>。"
+                "判断更准 ≠ 能赚钱——A 股 T+1、滑点、印花税、pivot 确认延迟，"
+                "把胜率优势全吃光了。"
             ),
             cover_description=(
                 "教科书说 MACD 背离能预知反转。"
@@ -658,8 +666,12 @@ def _build_registry() -> dict[str, StrategyConfig]:
                 {"text": "别墅靠大海？",   "accent": False, "sm": True},
             ],
             post_title="MACD反着买，别墅靠大海？",
-            insight_title="背离能预知反转？<em>3 年实测...</em>",
-            summary="（回测后填）",
+            insight_title="胜率涨了，<em>但还是亏</em>",
+            summary=(
+                "3 年 707 笔实测：背离让胜率涨到 41%（vs 普通金叉 30%），"
+                "<strong>但绝对收益依然三段全负。</strong>"
+            ),
+            exit_description="出现顶背离 T+1 开盘卖出；30 日内未触发则强制平仓",
             findings=[],
             nav_chart_subtitle="MACD 底背离 T+1买入 · 顶背离/30日兜底卖出",
             hashtags_extra=["#MACD", "#MACD背离", "#技术指标", "#A股回测"],

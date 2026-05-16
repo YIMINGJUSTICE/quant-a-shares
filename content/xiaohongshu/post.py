@@ -107,13 +107,25 @@ def generate(
         hook_title = auto[:22]
 
     # ── 持仓描述 ─────────────────────────────────────────────────────────────
-    if hold_days == 1:
-        hold_days_desc = "1日"
-        exit_desc      = "次日开盘卖出"
+    # 优先用 cfg.exit_description（策略显式声明,如 SignalDrivenExit 组合）
+    # 否则 fallback 到 hold_days 单值逻辑
+    explicit_exit = getattr(cfg, "exit_description", "") or ""
+    if explicit_exit:
+        entry_exit_desc = (
+            f"买入：T日收盘后扫描信号，T+1开盘价买入\n"
+            f"卖出：{explicit_exit}"
+        )
     else:
-        hold_days_desc = f"{hold_days}个交易日"
-        exit_desc      = f"持满{hold_days}日后开盘卖出"
-    entry_exit_desc = f"买入：T日收盘后扫描信号，T+1开盘价买入\n卖出：持有{hold_days_desc}，{exit_desc}"
+        if hold_days == 1:
+            hold_days_desc = "1日"
+            exit_desc      = "次日开盘卖出"
+        else:
+            hold_days_desc = f"{hold_days}个交易日"
+            exit_desc      = f"持满{hold_days}日后开盘卖出"
+        entry_exit_desc = (
+            f"买入：T日收盘后扫描信号，T+1开盘价买入\n"
+            f"卖出：持有{hold_days_desc}，{exit_desc}"
+        )
 
     # ── 回测结果 ─────────────────────────────────────────────────────────────
     results_text = "\n".join([
