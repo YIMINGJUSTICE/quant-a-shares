@@ -43,7 +43,9 @@ class TestShouldExit:
         result = e.should_exit(FakePosition(hold_days=5), empty_row)
         assert result.should_exit is True
         assert result.reason == "fixed_hold_5d"
-        assert result.price_basis == "next_open"
+        # FixedHoldExit 是纯计数触发，不读当日收盘指标，hold_days 达标当天开盘即可卖出，
+        # 无 look-ahead 风险，故 price_basis = today_open（区别于依赖当日数据的信号驱动出场）。
+        assert result.price_basis == "today_open"
 
     def test_exit_when_exceeds_hold_days(self, empty_row):
         e = FixedHoldExit(hold_days=5)

@@ -51,6 +51,7 @@ class BacktestEngine:
         simple_exit_mode: bool = False,
         next_day_open_fn: Optional[Callable[[str, date], float]] = None,
         exits: Optional[List[ExitSignal]] = None,
+        entry_basis: str = "next_open",
     ) -> BacktestResult:
         """
         逐日驱动回测。
@@ -75,6 +76,11 @@ class BacktestEngine:
             assert next_day_open_fn is not None, "next_day_open_fn required when simple_exit_mode=True"
 
         days_in_range = [d for d in trading_days if start_date <= d <= end_date]
+        # 信号驱动型出场（KDJ/MACD/止损）在当日检测 → 次日开盘执行，消除 look-ahead bias
+        _next_day_map: dict = {}
+        for _i, _d in enumerate(days_in_range):
+            if _i + 1 < len(days_in_range):
+                _next_day_map[_d] = days_in_range[_i + 1]
         prev_date: Optional[date] = None
         # T+1 买入：信号日 T 的信号推迟到 T+1 开盘执行
         pending_signals: List[SignalResult] = []
@@ -99,13 +105,16 @@ class BacktestEngine:
 
             # ── 步骤3：执行上一交易日的待买信号（T+1 开盘买入）─────────────
             if simple_exit_mode and pending_signals:
-                size_yuan = max(portfolio.cash * 0.10, 0.0)
                 for sig in pending_signals:
                     if sig.code in portfolio.positions:
                         continue
+                    if portfolio.cash <= 0:
+                        break
                     open_price = next_day_open_fn(sig.code, trading_day)
                     if open_price <= 0:
                         continue
+                    # 每笔建仓前重新按当前现金定仓，避免多信号日现金透支
+                    size_yuan = portfolio.cash * 0.10
                     order = SizedOrder(
                         code=sig.code,
                         signal_type=sig.signal_type,
@@ -164,6 +173,17 @@ class BacktestEngine:
                     except Exception:
                         today_row = pd.Series(dtype=float)
 
+                    # 更新持有期最高价（含买入当日）：trailing 型出场（ATRExit）依赖 peak_price。
+                    # simple_exit_mode 此前从不维护 peak_price（恒=建仓价），导致 ATR 跟踪止损
+                    # 退化为「建仓价-Nx ATR」固定止损。用当日 high，T 日已知，无 look-ahead。
+                    _high = today_row.get("high")
+                    if pd.notna(_high) and float(_high) > pos.peak_price:
+                        pos.peak_price = float(_high)
+
+                    # A股 T+1：当日买入不能当日卖出（peak 已更新，仅跳过出场判断）
+                    if pos.hold_days == 0:
+                        continue
+
                     # 按列表顺序问每个 ExitSignal，先到者胜
                     decision = None
                     for exit_signal in active_exits:
@@ -173,21 +193,45 @@ class BacktestEngine:
                             break
 
                     if decision is not None:
-                        # 按 price_basis 路由价格（MVP 只用 next_open）
+                        # 按 price_basis 路由价格
                         if decision.price_basis == "next_open":
+                            # 信号驱动型出场：当日收盘检测 → 次日开盘执行（消除 look-ahead）
+                            # 若为最后一个交易日无次日，降级到今日收盘价
+                            next_day = _next_day_map.get(trading_day)
+                            if next_day is not None:
+                                exit_price = next_day_open_fn(code, next_day)
+                            else:
+                                exit_price = float(today_row.get("close", 0.0)) or next_day_open_fn(code, trading_day)
+                        elif decision.price_basis == "today_open":
+                            # FixedHoldExit：计数触发，不依赖收盘数据，当日开盘执行正确
                             exit_price = next_day_open_fn(code, trading_day)
+                        elif decision.price_basis == "next_close":
+                            # 次日收盘卖出
+                            next_day = _next_day_map.get(trading_day)
+                            if next_day is not None:
+                                try:
+                                    next_bar = daily_bar_fn(code, next_day)
+                                    exit_price = float(next_bar["close"])
+                                except (KeyError, TypeError):
+                                    exit_price = float(today_row.get("close", 0.0)) or next_day_open_fn(code, trading_day)
+                            else:
+                                exit_price = float(today_row.get("close", 0.0)) or next_day_open_fn(code, trading_day)
                         elif decision.price_basis == "today_close":
                             try:
                                 exit_price = float(today_row["close"])
                             except (KeyError, TypeError) as e:
-                                # 与 spec § 3 决策 #10 "fail-fast 未知 basis" 对称：
-                                # today_close 明确请求但 close 不可用 = 数据契约违反，
-                                # 静默退到 next_open 会让 trade.exit_reason 与实际执行价不符
-                                # （如 SameDayCloseExit 触发但价格用 next_day 开盘 → 审计陷阱）
                                 raise ValueError(
                                     f"price_basis='today_close' 但 today_row['close'] "
                                     f"不可用 (code={code} date={trading_day}): {e}. "
                                     f"daily_bar_fn 失败时不应使用 today_close basis."
+                                ) from e
+                        elif decision.price_basis == "today_high":
+                            try:
+                                exit_price = float(today_row["high"])
+                            except (KeyError, TypeError) as e:
+                                raise ValueError(
+                                    f"price_basis='today_high' 但 today_row['high'] "
+                                    f"不可用 (code={code} date={trading_day}): {e}."
                                 ) from e
                         else:
                             raise ValueError(
@@ -255,8 +299,34 @@ class BacktestEngine:
             # ── 步骤5：开仓（simple_exit_mode 存入待执行队列，T+1 再买）────
             if passing_signals:
                 if simple_exit_mode:
-                    # 信号存入队列，下一交易日开盘执行（T+1 买入）
-                    pending_signals = passing_signals
+                    if entry_basis == "today_close":
+                        # 尾盘买进：信号当日以收盘价立即建仓（hold_days=0，T+1 才能卖出）
+                        for sig in passing_signals:
+                            if sig.code in portfolio.positions:
+                                continue
+                            if portfolio.cash <= 0:
+                                break
+                            try:
+                                sig_bar = daily_bar_fn(sig.code, trading_day)
+                                close_price = float(sig_bar["close"])
+                                if close_price <= 0:
+                                    continue
+                            except Exception:
+                                continue
+                            size_yuan = portfolio.cash * 0.10
+                            order = SizedOrder(
+                                code=sig.code,
+                                signal_type=sig.signal_type,
+                                score=sig.score,
+                                size_yuan=size_yuan,
+                            )
+                            try:
+                                portfolio.open_position(order, close_price, self._buy_cost, trading_day)
+                            except ValueError:
+                                pass
+                    else:
+                        # 默认：信号存入队列，下一交易日开盘执行（T+1 买入）
+                        pending_signals = passing_signals
                 else:
                     m4_portfolio = self._to_m4_portfolio(portfolio, closing_prices)
                     allowed, risk_ratio, _ = circuit_breaker.check(risk_state)

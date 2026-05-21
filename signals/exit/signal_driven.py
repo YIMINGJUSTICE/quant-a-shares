@@ -24,6 +24,13 @@ class SignalDrivenExit(ExitSignal):
             )
         self.check = check
 
+    def required_columns(self) -> frozenset:
+        if self.check == "dif_cross_below_dea":
+            return frozenset({"_dif", "_dea", "_dif_prev", "_dea_prev"})
+        if self.check == "bearish_divergence":
+            return frozenset({"_is_bearish_divergence"})
+        return frozenset()
+
     def should_exit(self, position, today_row: pd.Series) -> ExitDecision:
         if self.check == "dif_cross_below_dea":
             return self._check_dif_cross_below_dea(today_row)

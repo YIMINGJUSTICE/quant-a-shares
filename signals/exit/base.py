@@ -44,3 +44,19 @@ class ExitSignal(ABC):
             ExitDecision(should_exit, reason, price_basis)
         """
         ...
+
+    def required_columns(self) -> frozenset:
+        """声明该出场器依赖的预计算列名集合。
+
+        回测启动前由数据层校验这些列存在于 daily_bars，缺失即 fail-fast——
+        避免出场器在「列根本没预计算」时静默返回 False（配置/预计算遗漏的隐性失效，
+        正是 daily_bar_fn 断供 bug 的同类陷阱）。
+
+        注意区分两种缺失：
+        - 列**不存在**（预计算遗漏）→ 启动校验 raise（本方法的职责）
+        - 列**存在但值 NaN**（预热期/停牌/missing-bar）→ should_exit 内静默 False（数据兜底）
+
+        默认空集：仅用 close/hold_days/peak_price 等基础字段的出场器无需声明
+        （FixedHoldExit/StopLossExit/SymmetricTargetExit/ATRExit-peak 等）。
+        """
+        return frozenset()

@@ -23,6 +23,6 @@ class FixedHoldExit(ExitSignal):
             return ExitDecision(
                 should_exit=True,
                 reason=f"fixed_hold_{self.hold_days}d",
-                price_basis="next_open",
+                price_basis="today_open",
             )
         return ExitDecision(should_exit=False, reason="")

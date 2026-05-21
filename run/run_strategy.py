@@ -91,6 +91,47 @@ def _compute_rsi_series(close: pd.Series, n: int = 14) -> pd.Series:
     return rsi
 
 
+# ── 出场器预计算列依赖校验 ────────────────────────────────────────────────────
+
+def _check_exit_required_columns(exits, available_columns, strategy_key: str = "") -> None:
+    """校验所有出场器声明的预计算列都已存在于 daily_bars，缺失则 fail-fast。
+
+    防御「预计算分支遗漏 → 出场器读不到列 → should_exit 静默 False → 出场器形同虚设」
+    这类隐性失效（daily_bar_fn 断供 bug 的同类陷阱）。在数据预计算完成后、回测开始前调用。
+    """
+    required = set()
+    for e in (exits or []):
+        required |= e.required_columns()
+    missing = required - set(available_columns)
+    if missing:
+        raise ValueError(
+            f"策略 '{strategy_key}' 的出场器依赖预计算列 {sorted(missing)}，"
+            f"但 daily_bars 未提供。检查 _load_data 的预计算分支"
+            f"（_needs_rsi / _needs_atr 等）是否覆盖了这些 exits。"
+        )
+
+
+# ── 回测辅助闭包工厂 ──────────────────────────────────────────────────────────
+
+def _make_daily_bar_fn(bars_by_date: dict):
+    """构造 engine 用的 daily_bar_fn。
+
+    返回完整 row（含所有预计算列 _dif/_dea/_rsi_14/_atr_14 等），
+    否则信号驱动型 ExitSignal（死叉/RSI/ATR）读不到指标列，永远 NaN-fallback 不触发。
+    这是 2026-05-20 修复的结构性 bug：旧实现只返回 open/high/low/close 5 字段。
+    """
+    def daily_bar_fn(code: str, d: date) -> pd.Series:
+        day_df = bars_by_date.get(d.strftime("%Y-%m-%d"))
+        if day_df is not None and code in day_df.index:
+            row = day_df.loc[code].copy()
+            if "is_limit_down" not in row.index:
+                row["is_limit_down"] = False
+            return row
+        return pd.Series({"open": 0.0, "high": 0.0, "low": 0.0,
+                           "close": 0.0, "is_limit_down": False})
+    return daily_bar_fn
+
+
 # ── 数据加载 ──────────────────────────────────────────────────────────────────
 
 def _load_data(
@@ -237,11 +278,13 @@ def _load_data(
         _band_w = (daily_bars["_bb_upper"] - daily_bars["_bb_lower"]).replace(0, float("nan"))
         daily_bars["_bb_pct"]   = (daily_bars["close"] - daily_bars["_bb_lower"]) / _band_w * 100
 
-    # RSI 预计算（仅 RSI 策略需要；标准参数 14日，Wilder EWM）
-    if cfg.key == "rsi":
-        _delta = daily_bars.groupby("code")["close"].transform(lambda s: s.diff())
-        _gain  = _delta.clip(lower=0)
-        _loss  = (-_delta).clip(lower=0)
+    # 按 exits 类型动态触发预计算（出场策略声明依赖）
+    _exit_type_names = {type(e).__name__ for e in (cfg.exits or [])}
+    _needs_rsi = cfg.key == "rsi" or "RSIReverseExit" in _exit_type_names
+    _needs_atr = "ATRExit" in _exit_type_names
+
+    # RSI 预计算（标准参数 14日，Wilder EWM）
+    if _needs_rsi:
         daily_bars["_rsi_14"] = (
             daily_bars.groupby("code")
             .apply(lambda g: _compute_rsi_series(g["close"]))
@@ -249,7 +292,22 @@ def _load_data(
         )
         daily_bars["_rsi_14_prev"] = daily_bars.groupby("code")["_rsi_14"].transform(lambda s: s.shift(1))
 
+    # ATR 预计算（Wilder smoothing，等价 ewm(alpha=1/14)）
+    if _needs_atr:
+        _prev_close = grp["close"].transform(lambda s: s.shift(1))
+        _tr1 = daily_bars["high"] - daily_bars["low"]
+        _tr2 = (daily_bars["high"] - _prev_close).abs()
+        _tr3 = (daily_bars["low"]  - _prev_close).abs()
+        _tr = pd.concat([_tr1, _tr2, _tr3], axis=1).max(axis=1)
+        daily_bars["_atr_14"] = (
+            _tr.groupby(daily_bars["code"])
+            .transform(lambda s: s.ewm(alpha=1/14, adjust=False, min_periods=14).mean())
+        )
+
     print(f"  预计算完成，耗时 {time.time()-t_pre:.1f}s")
+
+    # 出场器预计算列依赖校验（fail-fast：缺列=配置/预计算遗漏，避免出场器静默失效）
+    _check_exit_required_columns(cfg.exits, daily_bars.columns, cfg.key)
 
     # 6. O(1) 点查索引
     _bars_by_date: Dict[str, pd.DataFrame] = {
@@ -321,11 +379,13 @@ def _run_split(
     _bars_by_date: dict,
     exits: List[ExitSignal],
     params: dict | None = None,
+    entry_basis: str = "next_open",
 ) -> tuple[BacktestResult, BacktestResult, BacktestResult]:
     """运行三段独立回测，返回 (result_train, result_val, result_test)。
 
     exits: 退出信号列表，由调用方决定（pipeline 层处理 cfg.exits 优先级）
     params: 可选，覆盖全局 BACKTEST_PARAMS（打板等特殊策略专用）
+    entry_basis: "next_open"（默认T+1开盘）或 "today_close"（尾盘买进）
     """
     effective_params = params if params is not None else BACKTEST_PARAMS
     results = []
@@ -346,17 +406,7 @@ def _run_split(
             day_df = _bars_by_date.get(d.strftime("%Y-%m-%d"))
             return float(day_df.at[code, "open"]) if day_df is not None and code in day_df.index else 0.0
 
-        def daily_bar_fn(code: str, d: date) -> pd.Series:
-            day_df = _bars_by_date.get(d.strftime("%Y-%m-%d"))
-            if day_df is not None and code in day_df.index:
-                r = day_df.loc[code]
-                return pd.Series({
-                    "open": float(r["open"]), "high": float(r["high"]),
-                    "low":  float(r["low"]),  "close": float(r["close"]),
-                    "is_limit_down": False,
-                })
-            return pd.Series({"open": 0.0, "high": 0.0, "low": 0.0,
-                               "close": 0.0, "is_limit_down": False})
+        daily_bar_fn = _make_daily_bar_fn(_bars_by_date)
 
         r = engine.run(
             start_date=date.fromisoformat(p_start),
@@ -371,6 +421,7 @@ def _run_split(
             simple_exit_mode=True,
             next_day_open_fn=next_day_open_fn,
             exits=exits,
+            entry_basis=entry_basis,
         )
         m = r.metrics
         print(f"\n{'─'*55}")

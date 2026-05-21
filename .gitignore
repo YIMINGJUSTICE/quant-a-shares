@@ -11,6 +11,15 @@ __pycache__/
 data/cache/
 cache/
 
+# 全量日线数据（953MB，重跑可再生，不提交）
+data/bars/
+data/download_history.log
+data/*.log
+
+# 对标账号数据（含外部账号信息，可能敏感，不提交）
+*.xlsx
+*.csv
+
 # 输出文件（截图、HTML、生成内容）
 output/
 
