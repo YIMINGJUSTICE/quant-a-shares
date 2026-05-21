@@ -151,34 +151,158 @@ phase_2_xhs_schedule:
       side_2023: {trades: 397, win_rate: 0.416, annual: -0.176}
       bull_2024: {trades: 168, win_rate: 0.298, annual: -0.102}
   - num: 15
-    key: macd_rsi
-    name: MACD + RSI 共振
-    rationale: 经典双振荡，预期失败但接近回正
-    xiaohongshu_status: planned
+    key: macd_kdj
+    name: MACD+KDJ 共振（单确认出场）
+    rationale: 双指标共振，单确认出场 vs 双确认对照
+    xiaohongshu_status: published
     wechat_deep_version: false
   - num: 16
-    key: macd_inverse
-    name: MACD 死叉规避 / 反着买
-    rationale: 履行评论区承诺，结论可能反常识
-    xiaohongshu_status: planned
+    key: macd_rsi
+    name: MACD + RSI 共振（三种场景对比）
+    rationale: 经典双振荡，测了三种场景变体（绿转红+RSI<35 / 水上金叉+RSI突破40 / DIF穿零轴+RSI<30）全部失败
+    xiaohongshu_status: drafted  # 2026-05-17 三变体实测完成，文案已打磨
     wechat_deep_version: false
+    backtest_summary:
+      v1_绿转红_RSI35:
+        total_trades: 2617
+        bear_2022: {trades: 1018, win_rate: 0.394, annual: -0.456}
+        side_2023: {trades: 1213, win_rate: 0.381, annual: -0.695}
+        bull_2024: {trades: 386, win_rate: 0.220, annual: 0.000}
+      v2_水上金叉_RSI突破40_场景8:
+        total_trades: 495
+        bear_2022: {trades: 119, win_rate: 0.328, annual: -0.192}
+        side_2023: {trades: 206, win_rate: 0.345, annual: -0.121}
+        bull_2024: {trades: 170, win_rate: 0.388, annual: -0.199}
+      v3_DIF穿零轴_RSI30_场景7:
+        total_trades: 67
+        note: 信号过少，统计无意义
+        bear_2022: {trades: 8, win_rate: 0.500, annual: -0.001}
+        side_2023: {trades: 25, win_rate: 0.320, annual: -0.043}
+        bull_2024: {trades: 34, win_rate: 0.176, annual: -0.130}
   - num: 17
-    key: ma_kdj
-    name: 均线多头 + KDJ 超卖
-    rationale: 趋势 + 超卖，散户最爱组合
-    xiaohongshu_status: planned
+    key: macd_hist_filter
+    name: MACD 红柱厚度过滤金叉
+    rationale: |
+      承接 ep03/ep13 MACD 系列。ep13 加位置过滤（DIF>0），ep17 加动能过滤（红柱厚度阈值），
+      回应知乎高赞话术「高手看红绿柱，新手才看金叉死叉」+ ep13 评论区 2 赞建议（"试试看红绿柱长短"）。
+    hook_source:
+      - 知乎 zhuanlan.zhihu.com/p/97313250「高手看红绿柱，新手看金叉死叉」
+      - ep13 评论区 2 赞建议（拦住拦路虎）
+    entry_signal:
+      - "MACD 金叉（DIF 上穿 DEA，标准参数 12/26/9）"
+      - "红柱厚度 (DIF-DEA)/close ≥ 0.1%（宽松版，过滤微弱穿越）"
+    exit_signal:
+      - "-8% 止损"
+      - "MACD 死叉（DIF 下穿 DEA）信号出场"
+      - "20 日兜底固定持有"
+    parameters:
+      hist_pct_threshold: 0.001  # 0.1%
+      stop_loss: -0.08
+      max_hold_days: 20
+      cap_range_b: [50, 500]
+    backtest_summary:
+      bear_2022:   {trades: 934,  win_rate: 0.285, annual: -0.292, max_dd: 0.322, sharpe: -1.91}
+      side_2023:   {trades: 1559, win_rate: 0.391, annual: -0.158, max_dd: 0.226, sharpe: -1.35}
+      bull_2024:   {trades: 1431, win_rate: 0.389, annual: -0.072, max_dd: 0.239, sharpe: -0.42}
+      note: |
+        反直觉关键发现：
+        (1) 熊市/震荡市相比 ep03 改善 8.6 / 9.5 pp（红柱过滤过滤掉无效金叉），
+        (2) 但牛市从 ep03 +5% 干成 -7.2% — 加过滤反而错过 2024 唯一正样本，
+        (3) 胜率三段全部不升反降（ep03 34.3/40.9/46.3 → ep17 28.5/39.1/38.9） —
+        "红柱厚 ≠ 后市涨"被证伪。
+    xiaohongshu_status: drafted  # 2026-05-19 卡片+post 已生成，待文案打磨与最终发布
+    drafted_at: 2026-05-19
     wechat_deep_version: false
   - num: 18
-    key: rsi_kdj
-    name: RSI + KDJ 双超卖
-    rationale: 双超卖，预期最强抄底信号
-    xiaohongshu_status: planned
+    key: fan_aosx
+    name: 粉丝投稿策略「凹树缩量回踩」回测
+    rationale: |
+      第一篇粉丝投稿专题——粉丝提供的通达信公式，翻译成 Python 量化实现并三段验证。
+      narrative 类型从"打假网红话术"切换到"读者参与"，建立"欢迎投稿"的账号互动机制。
+      6 变体测试矩阵：入场时机（尾盘 / T+1 开盘）× 兜底（1 日 / 2 日）× 止盈止损（±3% 对称 / +5%/-3% 非对称）。
+    hook_source:
+      - 粉丝投稿通达信公式（凹树缩量回踩）
+      - ep03 评论区"建立投稿机制"诉求
+    entry_signal:
+      - "均线多头排列（MA5>MA10>MA20>MA60）+ FS1/FS2 分层发散"
+      - "MA60 拐头向上 + MA10 趋势持续"
+      - "标准阴线 + 严格缩量 + 精准回踩 10 日线"
+      - "20 日内有涨停基因 + 上证当日跌幅 > -0.6%（大盘风控）"
+      - "规避高位（close/MA60 < 1.25）+ 仅主板"
+      - "首次信号触发（今日满足 + 昨日不满足）"
+    exit_signal:
+      - "出场策略 6 变体并测：±3% 对称 / +5%/-3% 非对称 × 1日/2日兜底"
+      - "入场时机 2 变体：尾盘收盘（today_close）/ T+1 开盘"
+    variants:
+      - fan_aosx_d1_sym:  "尾盘入 · 1日兜底 · ±3%"
+      - fan_aosx_d1_asym: "尾盘入 · 1日兜底 · +5%/-3%"
+      - fan_aosx_d2_sym:  "尾盘入 · 2日兜底 · ±3%"
+      - fan_aosx_d2_asym: "尾盘入 · 2日兜底 · +5%/-3%"
+      - fan_aosx_t1_sym:  "T+1开盘入 · 1日兜底 · ±3%"
+      - fan_aosx_t1_asym: "T+1开盘入 · 1日兜底 · +5%/-3%"
+    xiaohongshu_status: drafted  # 2026-05-19 6 变体回测已跑完，待文案打磨
     wechat_deep_version: false
   - num: 19
+    key: macd_exit_compare
+    name: MACD 出场策略大比拼（死叉 / ATR / 固定持有 / RSI 反转）
+    rationale: |
+      承接 ep15「同条件 4 种出场年化差 60%」+ ep17「Phase 2 三层出场跑完」narrative。
+      MACD 系列从「入场过滤」维度（金叉/水上/背离/+KDJ/+RSI/+红柱）切换到「出场策略」维度——
+      相同入场条件，不同出场策略，看看出场到底有没有 197 倍的魔力。
+      对标 CSDN「加 ATR 止损让回报增加 197 倍」网红话术，回应 ep13 sunny 评论"MACD 滞后性"。
+    hook_source:
+      - CSDN Hyman_Qiu「MACD 加 ATR 止损回报增加 197 倍」
+      - ep13 评论 sunny「MACD 滞后性，当天看没用」
+      - ep15 narrative「同条件 4 种出场年化差 60%」
+    entry_signal:
+      - "统一入场：ep03 普通金叉（DIF 上穿 DEA，标准 12/26/9）保持基准"
+    exit_variants:
+      - "v1 固定持有 5 日（ep03 基准）"
+      - "v2 MACD 死叉信号出场 + 30 日兜底"
+      - "v3 RSI>70 反转出场 + 30 日兜底"
+      - "v4 ±3% 对称止盈止损 + 5 日兜底"
+      - "v5 ATR×2 跟踪止损 + 30 日兜底"
+      - "v6 -8% 固定止损 + 30 日兜底"
+    backtest_summary:
+      # 统一入场=ep03 普通金叉。2026-05-20 ExitSignal 断供 bug 修复后真实数据。
+      v1_fixed5:    {bear_2022: {trades: 1876, win: 0.374, annual: -0.311}, side_2023: {trades: 3388, win: 0.378, annual: -0.266}, bull_2024: {trades: 3333, win: 0.432, annual: 0.050}}
+      v2_macd_cross:{bear_2022: {trades: 1867, win: 0.217, annual: -0.350}, side_2023: {trades: 3232, win: 0.282, annual: -0.194}, bull_2024: {trades: 2710, win: 0.310, annual: 0.011}}
+      v3_rsi_reverse:{bear_2022:{trades: 1178, win: 0.446, annual: -0.115}, side_2023: {trades: 2032, win: 0.465, annual: -0.166}, bull_2024: {trades: 1885, win: 0.557, annual: 0.006}}
+      v4_target_sym:{bear_2022: {trades: 2678, win: 0.360, annual: -0.427}, side_2023: {trades: 4631, win: 0.388, annual: -0.412}, bull_2024: {trades: 4298, win: 0.435, annual: -0.186}}
+      # v5 经 2026-05-21 peak_price 修复后为真 trailing（修复前 peak 恒=建仓价，退化成固定止损）
+      v5_atr:       {bear_2022: {annual: -0.358}, side_2023: {annual: -0.222}, bull_2024: {annual: 0.042}, note: "真trailing: atr_trail触发率61%→98%; 年化由假固定止损-0.223/-0.146/+0.091变为真trailing-0.358/-0.222/+0.042"}
+      v6_stoploss:  {bear_2022: {trades: 1014, win: 0.238, annual: -0.250}, side_2023: {trades: 1900, win: 0.367, annual: -0.157}, bull_2024: {trades: 1873, win: 0.393, annual: 0.091}}
+      key_findings: |
+        ⚠️ 2026-05-21 修正：早前版本基于 v5 假数据（peak_price bug → ATR 退化成固定止损），
+        曾误判「ATR 三段跑赢基准、是最佳出场」。peak 修复后 v5 是真 trailing，结论翻转如下。
+        (1) 没有银弹：6 种出场全程仍亏，没有一种能扭亏为盈——出场策略只改变亏损分布，
+            改不了根本（与 ep17 入场过滤徒劳呼应：散户技巧改变不了单因子的负期望）。
+        (2) 「ATR 197 倍」彻底证伪：真 trailing ATR 在 A股高波动下频繁被洗（atr_trail 触发率 98%），
+            熊市 -35.8% 反而比简单持有 v1(-31.1%) 更差。所谓神技在 A股是反向的。
+        (3) 「3 个点就跑」(v4 ±3%) 最差，三段 -42.7/-41.2/-18.6（频繁止盈错过大涨 + 交易成本）。
+        (4) v3 RSI 反转胜率最高但绝对收益接近 0 → "胜率高 ≠ 赚钱"再次印证。
+        (5) 反直觉收尾：v1 最简单的「固定持有」反而最稳健，复杂出场（ATR/死叉/止盈）都没跑赢它。
+    xiaohongshu_status: drafted  # 2026-05-20 6 变体真实回测完成（bug 修复后），待文案打磨
+    drafted_at: 2026-05-20
+    wechat_deep_version: false
+  # 以下为后续规划，已 deferred / 等灵活调度
+  - num: null
     key: breakout_macd
     name: 量价突破 + MACD
-    rationale: 量价 + 趋势确认
+    rationale: 量价 + 趋势确认（原 ep19 占位，被 macd_exit_compare 挤后，等灵活调度）
     xiaohongshu_status: planned
+    wechat_deep_version: false
+  - num: null
+    key: ma_kdj
+    name: 均线多头 + KDJ 超卖
+    rationale: 趋势 + 超卖，散户最爱组合（原 ep17 占位，已 deferred）
+    xiaohongshu_status: deferred
+    wechat_deep_version: false
+  - num: null
+    key: rsi_kdj
+    name: RSI + KDJ 双超卖
+    rationale: 双超卖，预期最强抄底信号（原 ep18 占位，已 deferred）
+    xiaohongshu_status: deferred
     wechat_deep_version: false
   - num: 20
     key: boll_rsi

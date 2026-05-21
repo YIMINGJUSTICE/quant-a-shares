@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+               "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+.card {
+  width: 390px; height: 520px;
+  background: #FFFFFF; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.top-bar { height: 4px; background: #FF6500; flex-shrink: 0; }
+.body {
+  flex: 1; display: flex; flex-direction: column;
+  padding: 20px 24px 0; overflow: hidden;
+}
+
+/* meta */
+.meta-row {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 10px;
+}
+.brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+.issue-badge {
+  font-size: 9px; font-weight: 700; color: #AEAEB2;
+  border: 1.5px solid #E5E5EA; border-radius: 20px; padding: 2px 8px;
+}
+
+/* 标题 */
+.card-label {
+  font-size: 9px; font-weight: 700; color: #FF6500;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  background: #FFF3EC; border-radius: 4px;
+  padding: 2px 7px; display: inline-block; margin-bottom: 6px;
+}
+.card-title {
+  font-size: 22px; font-weight: 900; color: #1D1D1F;
+  letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 16px;
+}
+
+/* 出场条件 */
+.exits { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+
+/* 信号出场（可多条） */
+.exit-signal {
+  display: flex; align-items: flex-start; gap: 12px;
+  background: #F8F8FA; border-radius: 12px; padding: 11px 14px;
+  border-left: 3px solid #FF6500;
+}
+/* 止损（警示色） */
+.exit-stoploss {
+  display: flex; align-items: flex-start; gap: 12px;
+  background: #FFF5F5; border-radius: 12px; padding: 11px 14px;
+  border-left: 3px solid #FF3B30;
+}
+/* 兜底（中性） */
+.exit-fallback {
+  display: flex; align-items: flex-start; gap: 12px;
+  background: #F2F2F7; border-radius: 12px; padding: 11px 14px;
+  border-left: 3px solid #C7C7CC;
+}
+
+.exit-icon {
+  font-size: 18px; flex-shrink: 0; width: 28px; text-align: center; line-height: 1.2;
+}
+.exit-body { flex: 1; min-width: 0; }
+.exit-type {
+  font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  margin-bottom: 2px;
+}
+.exit-type.signal  { color: #FF6500; }
+.exit-type.stop    { color: #FF3B30; }
+.exit-type.fallback{ color: #8E8E93; }
+.exit-name { font-size: 12px; font-weight: 800; color: #1D1D1F; margin-bottom: 2px; }
+.exit-detail { font-size: 10px; font-weight: 400; color: #6E6E73; line-height: 1.4; }
+
+/* 优先级 */
+.priority-row {
+  display: flex; align-items: center; gap: 6px;
+  background: #FFF8F2; border: 1px solid #FFD4B2;
+  border-radius: 10px; padding: 8px 14px; margin-bottom: 10px; flex-shrink: 0;
+}
+.priority-label {
+  font-size: 9px; font-weight: 700; color: #FF6500;
+  letter-spacing: 0.06em; text-transform: uppercase; flex-shrink: 0;
+}
+.priority-chain {
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+}
+.pri-chip {
+  font-size: 10px; font-weight: 600; color: #3A3A3C;
+  background: #FFFFFF; border: 1px solid #E5E5EA;
+  border-radius: 5px; padding: 1px 6px;
+}
+.pri-arrow { font-size: 10px; color: #AEAEB2; font-weight: 700; }
+
+/* 执行信息 */
+.exec-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.exec-chip {
+  display: flex; align-items: center; gap: 5px;
+  background: #F2F2F7; border-radius: 8px; padding: 6px 10px;
+  font-size: 10px; font-weight: 500; color: #3A3A3C;
+}
+.exec-chip .exec-ico { font-size: 13px; }
+
+/* 底部 */
+.card-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 0 12px; border-top: 1px solid #F2F2F2; flex-shrink: 0; margin-top: auto;
+}
+.footer-hint { font-size: 9px; font-weight: 500; color: #AEAEB2; }
+.footer-brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="meta-row">
+      <span class="brand">量化验证室</span>
+      <span class="issue-badge">第 {{ issue_num }} 期</span>
+    </div>
+
+    <div class="card-label">卖出条件</div>
+    <div class="card-title">{{ exit_title }}</div>
+
+    <div class="exits">
+      {% for s in signal_exits %}
+      <div class="exit-signal">
+        <div class="exit-icon">{{ s.icon }}</div>
+        <div class="exit-body">
+          <div class="exit-type signal">信号出场</div>
+          <div class="exit-name">{{ s.name }}</div>
+          {% if s.detail %}<div class="exit-detail">{{ s.detail }}</div>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+
+      <div class="exit-stoploss">
+        <div class="exit-icon">🛑</div>
+        <div class="exit-body">
+          <div class="exit-type stop">止损</div>
+          <div class="exit-name">跌幅达 {{ stop_loss_pct }} 强制出场</div>
+          {% if stop_loss_detail %}<div class="exit-detail">{{ stop_loss_detail }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="exit-fallback">
+        <div class="exit-icon">⏳</div>
+        <div class="exit-body">
+          <div class="exit-type fallback">兜底</div>
+          <div class="exit-name">持仓满 {{ max_hold_days }} 日无条件出场</div>
+          {% if fallback_detail %}<div class="exit-detail">{{ fallback_detail }}</div>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    {% if priority_items %}
+    <div class="priority-row">
+      <span class="priority-label">优先级</span>
+      <div class="priority-chain">
+        {% for item in priority_items %}
+        <span class="pri-chip">{{ item }}</span>
+        {% if not loop.last %}<span class="pri-arrow">›</span>{% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if exit_timing %}
+    <div class="exec-row">
+      <div class="exec-chip"><span class="exec-ico">⏰</span>{{ exit_timing }}</div>
+    </div>
+    {% endif %}
+
+  </div>
+  <div class="card-footer">
+    <span class="footer-hint">BaoStock 全量A股 2022–2024</span>
+    <span class="footer-brand">量化验证室</span>
+  </div>
+</div>
+</body>
+</html>

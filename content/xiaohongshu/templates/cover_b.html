@@ -2,111 +2,153 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+               "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
-.cover-card {
+.card {
   width: 390px;
   height: 520px;
-  background: #fffbf5;
-  border-radius: 20px;
+  background: #FFFFFF;
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 .top-bar {
-  height: 6px;
-  background: linear-gradient(90deg, #ea580c, #f97316, #fbbf24, #f59e0b);
+  height: 4px;
+  background: #FF6500;
   flex-shrink: 0;
 }
-.cover-inner {
-  padding: 28px 28px 24px;
+.body {
   flex: 1;
   display: flex;
   flex-direction: column;
+  padding: 26px 28px 24px;
+}
+
+/* meta 行 */
+.meta-row {
+  display: flex;
   justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0;
 }
-.cover-eyebrow {
-  font-size: 10px; font-weight: 700; color: #c2773a;
-  letter-spacing: 0.12em; text-transform: uppercase;
-  margin-bottom: 16px;
+.brand { font-size: 11px; font-weight: 800; color: #E85D00; letter-spacing: 0.05em; }
+.issue-tag {
+  font-size: 11px; font-weight: 600; color: #E85D00;
+  background: #FFF4EC; border: 1px solid #FFD4B0;
+  border-radius: 100px; padding: 3px 11px;
 }
-.cover-question {
-  font-size: 28px; font-weight: 900; color: #1a1008;
-  line-height: 1.25; margin-bottom: 12px;
-}
-.cover-context {
-  font-size: 13px; color: #92714a; line-height: 1.75;
-}
-.strategies-block {
+
+/* 钩子区 */
+.hook-block {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  justify-content: center;
+  padding: 16px 0 14px;
 }
+.hook-eyebrow {
+  font-size: 10px; font-weight: 700; color: #AEAEB2;
+  letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 14px;
+}
+.hook-headline {
+  font-size: 36px; font-weight: 900; color: #1D1D1F;
+  line-height: 1.1; letter-spacing: -0.03em; margin-bottom: 16px;
+}
+.hook-headline .accent { color: #FF6500; }
+.hook-context {
+  font-size: 13px; font-weight: 400; color: #8E8E93;
+  line-height: 1.6; max-width: 300px; margin-bottom: 22px;
+}
+
+/* 策略预告块 */
 .strategies-label {
-  font-size: 10px; font-weight: 700; color: #c2773a;
-  letter-spacing: 0.08em; text-transform: uppercase;
-  margin-bottom: 4px;
+  font-size: 9px; font-weight: 700; color: #AEAEB2;
+  letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 10px;
 }
+.strategy-rows { display: flex; flex-direction: column; gap: 8px; }
 .strategy-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px;
-  background: #fff7ed;
-  border: 1.5px solid #fed7aa;
+  gap: 10px;
+  background: #F8F8FA;
   border-radius: 12px;
+  padding: 12px 14px;
+  border-left: 3px solid #E5E5EA;
 }
-.strategy-row-name {
-  font-size: 14px; font-weight: 700; color: #1a1008; flex: 1;
+.strategy-row.pass-row { border-left-color: #FF3B30; }  /* A股：红=正收益 */
+.strategy-row.fail-row { border-left-color: #30D158; }  /* A股：绿=负收益 */
+.strategy-name {
+  flex: 1;
+  font-size: 13px; font-weight: 700; color: #1D1D1F;
 }
-.strategy-row-result {
-  font-size: 15px; font-weight: 900; margin-right: 12px;
+.strategy-badge {
+  font-size: 10px; font-weight: 800;
+  padding: 3px 9px; border-radius: 20px;
+  flex-shrink: 0;
 }
-.strategy-row-result.fail { color: #ef4444; }
-.strategy-row-result.pass { color: #16a34a; }
-.badge {
-  font-size: 11px; font-weight: 700;
-  padding: 3px 10px; border-radius: 20px;
+/* A股：通过=正收益=红；未通过=负收益=绿 */
+.strategy-badge.pass { background: #FFF2F1; color: #C0392B; }
+.strategy-badge.fail { background: #EFF9F3; color: #1C7C3C; }
+
+/* 底栏 */
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 16px;
+  border-top: 1px solid #F2F2F7;
+  flex-shrink: 0;
 }
-.badge.fail { background: #fee2e2; color: #ef4444; border: 1px solid #fca5a5; }
-.badge.pass { background: #dcfce7; color: #16a34a; border: 1px solid #86efac; }
-.cover-footer {
-  display: flex; justify-content: space-between; align-items: center;
-  padding-top: 16px; border-top: 1.5px solid #fde68a;
-}
-.brand { font-size: 12px; font-weight: 800; color: #f97316; letter-spacing: 0.04em; }
-.swipe-hint { font-size: 11px; color: #d4a574; }
+.footer-badge { font-size: 10px; font-weight: 600; color: #C7C7CC; letter-spacing: 0.04em; }
+.swipe-hint { font-size: 12px; font-weight: 700; color: #E85D00; }
 </style>
 </head>
 <body>
-<div class="cover-card">
+<div class="card">
   <div class="top-bar"></div>
-  <div class="cover-inner">
-    <div>
-      <div class="cover-eyebrow">量化验证室 · 第{{ issue_num }}期</div>
-      <div class="cover-question">两个选股策略<br>3年真实数据验证</div>
-      <div class="cover-context">用 BaoStock 全量 A 股回测，告诉你哪个能跑赢市场</div>
+  <div class="body">
+
+    <div class="meta-row">
+      <span class="brand">量化验证室</span>
+      <span class="issue-tag">第 {{ issue_num }} 期</span>
     </div>
-    <div class="strategies-block">
-      <div class="strategies-label">本期验证策略</div>
-      <div class="strategy-row">
-        <span class="strategy-row-name">{{ strategy_1_name }}</span>
-        <span class="strategy-row-result {% if strategy_1_pass %}pass{% else %}fail{% endif %}">{{ strategy_1_result }}</span>
-        <span class="badge {% if strategy_1_pass %}pass{% else %}fail{% endif %}">{% if strategy_1_pass %}通过{% else %}未通过{% endif %}</span>
+
+    <div class="hook-block">
+      <div class="hook-eyebrow">本期双策略验证</div>
+      <div class="hook-headline">两种选股法<br><span class="accent">结果截然不同</span></div>
+      <div class="hook-context">同样的 A 股，同样的时间段——数据说话</div>
+
+      <div class="strategies-label">本期验证</div>
+      <div class="strategy-rows">
+        <div class="strategy-row {{ 'pass-row' if strategy_1_pass else 'fail-row' }}">
+          <span class="strategy-name">{{ strategy_1_name }}</span>
+          <span class="strategy-badge {{ 'pass' if strategy_1_pass else 'fail' }}">
+            {{ '验证通过' if strategy_1_pass else '验证未通过' }}
+          </span>
+        </div>
+        <div class="strategy-row {{ 'pass-row' if strategy_2_pass else 'fail-row' }}">
+          <span class="strategy-name">{{ strategy_2_name }}</span>
+          <span class="strategy-badge {{ 'pass' if strategy_2_pass else 'fail' }}">
+            {{ '验证通过' if strategy_2_pass else '验证未通过' }}
+          </span>
+        </div>
       </div>
-      <div class="strategy-row">
-        <span class="strategy-row-name">{{ strategy_2_name }}</span>
-        <span class="strategy-row-result {% if strategy_2_pass %}pass{% else %}fail{% endif %}">{{ strategy_2_result }}</span>
-        <span class="badge {% if strategy_2_pass %}pass{% else %}fail{% endif %}">{% if strategy_2_pass %}通过{% else %}未通过{% endif %}</span>
-      </div>
     </div>
-    <div class="cover-footer">
-      <div class="brand">量化验证室</div>
-      <div class="swipe-hint">滑动查看完整报告 →</div>
+
+    <div class="card-footer">
+      <span class="footer-badge">3年 · 全量A股 · 2022–2024</span>
+      <span class="swipe-hint">滑动查看结果 →</span>
     </div>
+
   </div>
 </div>
 </body>

@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display","Inter",-apple-system,BlinkMacSystemFont,
+               "PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+.card {
+  width: 390px; height: 520px;
+  background: #FFFFFF; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.top-bar { height: 4px; background: #FF6500; flex-shrink: 0; }
+.body {
+  flex: 1; display: flex; flex-direction: column;
+  padding: 14px 20px 0; overflow: hidden; min-height: 0;
+}
+
+.meta-row {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 7px;
+}
+.brand    { font-size: 11px; font-weight: 800; color: #E85D00; }
+.issue-badge {
+  font-size: 9px; font-weight: 700; color: #AEAEB2;
+  border: 1.5px solid #E5E5EA; border-radius: 20px; padding: 2px 8px;
+}
+
+.card-label {
+  font-size: 9px; font-weight: 700; color: #FF6500;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  background: #FFF3EC; border-radius: 4px;
+  padding: 2px 7px; display: inline-block; margin-bottom: 4px;
+}
+.card-title {
+  font-size: 18px; font-weight: 900; color: #1D1D1F;
+  letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 3px;
+}
+.card-sub {
+  font-size: 9px; font-weight: 400; color: #AEAEB2;
+  letter-spacing: 0.03em; margin-bottom: 7px;
+}
+
+/* 图例 */
+.legend-row {
+  display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 0;
+  background: #F8F8FA; border-radius: 6px; padding: 6px 10px;
+  margin-bottom: 7px;
+}
+.legend-item { display: flex; align-items: center; gap: 4px; }
+.legend-line { width: 16px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+.legend-label { font-size: 9.5px; font-weight: 600; color: #3D3D3F; }
+.legend-val   { font-size: 9.5px; font-weight: 800; margin-left: 1px; }
+
+/* 最优卖点标签 */
+.best-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: #FFF3EC; border: 1px solid #FFD4B2;
+  border-radius: 20px; padding: 3px 10px; margin-bottom: 7px;
+  flex-shrink: 0;
+}
+.best-pill-label { font-size: 9px; font-weight: 600; color: #6E6E73; }
+.best-pill-val   { font-size: 11px; font-weight: 900; color: #FF6500; }
+
+/* 图表 */
+.chart-wrap { flex: 1; min-height: 0; position: relative; }
+
+/* 底部 */
+.card-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 7px 20px 10px; border-top: 1px solid #F2F2F2; flex-shrink: 0;
+}
+.footer-hint  { font-size: 9px; font-weight: 500; color: #AEAEB2; }
+.footer-brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="meta-row">
+      <span class="brand">量化验证室</span>
+      <span class="issue-badge">第 {{ issue_num }} 期</span>
+    </div>
+
+    <div class="card-label">前向收益分析</div>
+    <div class="card-title">买入后几天卖最好？</div>
+    <div class="card-sub">T+1 开盘买入 · 无止盈止损 · {{ n_signals }} 个信号 · 2022–2024</div>
+
+    <div class="best-pill">
+      <span class="best-pill-label">理论最优卖点</span>
+      <span class="best-pill-val">第 {{ best_day }} 日（{{ best_return }}）</span>
+    </div>
+
+    <div class="legend-row" id="legendRow"></div>
+
+    <div class="chart-wrap">
+      <canvas id="fwdChart"></canvas>
+    </div>
+
+  </div>
+  <div class="card-footer">
+    <span class="footer-hint">T+1 开盘价基准 · 零止盈止损</span>
+    <span class="footer-brand">量化验证室</span>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  const xLabels = {{ x_labels_json }};
+  const meanData = {{ mean_json }};
+  const p25Data  = {{ p25_json }};
+  const p75Data  = {{ p75_json }};
+  const yr2022   = {{ yr2022_json }};
+  const yr2023   = {{ yr2023_json }};
+  const yr2024   = {{ yr2024_json }};
+  const bestIdx  = {{ best_day }};  /* 1-based */
+
+  const SERIES = [
+    { label: "全体均值", color: "#1D1D1F", data: meanData, n: "{{ n_signals }}" },
+    { label: "2022 熊", color: "#FF3B30",  data: yr2022,   n: "{{ n2022 }}" },
+    { label: "2023 震", color: "#FF9F0A",  data: yr2023,   n: "{{ n2023 }}" },
+    { label: "2024 牛", color: "#5E5CE6",  data: yr2024,   n: "{{ n2024 }}" },
+  ];
+
+  /* 图例 */
+  document.getElementById("legendRow").innerHTML = SERIES.map(s => {
+    const last = s.data ? s.data[s.data.length - 1] : null;
+    const fmt  = v => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+    const valColor = last === null ? "#AEAEB2" : (last >= 0 ? "#FF3B30" : "#30D158");
+    return `<div class="legend-item">
+      <div class="legend-line" style="background:${s.color}"></div>
+      <span class="legend-label">${s.label}</span>
+      ${last !== null ? `<span class="legend-val" style="color:${valColor}">${fmt(last)}</span>` : ""}
+    </div>`;
+  }).join("");
+
+  /* 零线插件 */
+  const zeroLine = {
+    id: "zeroLine",
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea, scales } = chart;
+      const y0 = scales.y.getPixelForValue(0);
+      if (y0 < chartArea.top || y0 > chartArea.bottom) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(chartArea.left, y0);
+      ctx.lineTo(chartArea.right, y0);
+      ctx.strokeStyle = "rgba(0,0,0,0.18)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  /* 最优卖点竖线插件 */
+  const bestLine = {
+    id: "bestLine",
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea, scales } = chart;
+      const xPx = scales.x.getPixelForValue(bestIdx);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(xPx, chartArea.top);
+      ctx.lineTo(xPx, chartArea.bottom);
+      ctx.strokeStyle = "rgba(255,101,0,0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 3]);
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  const datasets = [
+    /* 置信带：p25 先画（fill target），p75 填到 p25 */
+    {
+      data: p25Data, borderWidth: 0, pointRadius: 0,
+      borderColor: "transparent", fill: false, order: 10,
+    },
+    {
+      data: p75Data, borderWidth: 0, pointRadius: 0,
+      borderColor: "transparent",
+      backgroundColor: "rgba(0,0,0,0.07)",
+      fill: 0, order: 9,
+    },
+    /* 全体均值 */
+    {
+      data: meanData, borderColor: "#1D1D1F", borderWidth: 2.4,
+      fill: false, tension: 0.3, pointRadius: 0, order: 1,
+      pointHoverRadius: 0,
+    },
+    /* 分年虚线 */
+    ...[
+      { d: yr2022, c: "#FF3B30" },
+      { d: yr2023, c: "#FF9F0A" },
+      { d: yr2024, c: "#5E5CE6" },
+    ].filter(s => s.d !== null).map(s => ({
+      data: s.d, borderColor: s.c, borderWidth: 1.6,
+      borderDash: [4, 3], fill: false, tension: 0.3,
+      pointRadius: 0, order: 2, pointHoverRadius: 0,
+    })),
+  ];
+
+  new Chart(document.getElementById("fwdChart"), {
+    type: "line",
+    plugins: [zeroLine, bestLine],
+    data: { labels: xLabels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: {
+        x: {
+          ticks: { color: "#AEAEB2", font: { size: 8 }, maxRotation: 0 },
+          grid:  { color: "rgba(0,0,0,0.03)" },
+          border: { display: false },
+        },
+        y: {
+          ticks: {
+            color: "#AEAEB2", font: { size: 8 }, maxTicksLimit: 6,
+            callback: v => (v >= 0 ? "+" : "") + v.toFixed(1) + "%",
+          },
+          grid:  { color: "rgba(0,0,0,0.04)" },
+          border: { display: false },
+        },
+      },
+    },
+  });
+})();
+</script>
+</body>
+</html>

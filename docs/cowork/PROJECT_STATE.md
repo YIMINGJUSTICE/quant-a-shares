@@ -9,16 +9,21 @@
 ## 顶部状态（pipeline 每次跑完自动更新）
 
 ```yaml
-last_updated: 2026-05-08T00:00:00+08:00
-current_active_ep: null            # 当前活跃 ep（最近一次跑 cli.py 的 ep 号），null = 无活跃
-data_ready_eps: [11]               # 数据已就绪、可由 Cowork 写文章的 ep 列表
-phase: phase_1_complete            # phase_1_complete / phase_2_in_progress 等
+last_updated: 2026-05-19T09:00:00+08:00
+current_active_ep: 17
+data_ready_eps: [13, 14, 15, 16, 17]   # post.txt + cards.html 已就绪
+phase: phase_2_in_progress
 last_pipeline_run:
-  strategy: rsi
-  ep: 11
+  strategy: macd_hist_filter
+  ep: 17
   stages_completed: [data, factor, signal, backtest, analyze, xiaohongshu]
-  cowork_brief_ready: false        # Stage 6.5 ExportCoworkBrief 是否完成
-  finished_at: null
+  cowork_brief_ready: false        # Stage 6.5 未实现，brief 需手动看 post.txt
+  finished_at: 2026-05-19T08:57:00+08:00
+data_infrastructure:
+  source: baostock_v0.9.1         # v0.8.9 于 2026-04-22 强制下线，已升级
+  adjustflag: "1"                  # 后复权
+  bars_dir: data/bars              # per-stock parquet，5320支，2010-2024，1.0G
+  fields: OHLCV+turn+pctChg+tradestatus+isST+peTTM+pbMRQ
 ```
 
 ---
@@ -44,13 +49,17 @@ last_pipeline_run:
 
 > 状态符号：✅ 已发 / 🟡 待发布 / ⬜ 未开始
 
-### Phase 2：多因子组合（待启动）
+### Phase 2：MACD 变体验证（进行中）
 
-候选方向（来源：评论区+ NoteRx + spec）：
-- MACD 金叉 + RSI 超卖共振
-- MACD 水下金叉 + 放量
-- 均线多头 + KDJ 超卖
-- 布林带下轨 + RSI<30
+| 期号 | key | 策略 | 小红书 | 公众号 | 结果摘要 |
+|------|-----|------|---------|---------|---------|
+| 13 | macd_zeroline | MACD 水上金叉 | ✅ 已发 | ⬜ 未做 | 2022:-27.4% 2023:-49.9% 2024:-65.8% |
+| 14 | macd_divergence | MACD 背离 | ✅ 已发 | ⬜ 未做 | 2022:-37.8% 2023:-17.6% 2024:-10.2% |
+| 15 | macd_kdj_single | MACD+KDJ | ✅ 已发 | ⬜ 未做 | 出场时机专题 |
+| 16 | macd_rsi | MACD+RSI 叠加 | ⬜ 待发 | ⬜ 未做 | 2022:-19.6% 2023:-18.1% 2024:-4.8% |
+| 17 | macd_hist_filter | MACD 红柱厚度过滤 | ⬜ 待发 | ⬜ 未做 | 2022:-29.2% 2023:-15.8% 2024:-7.2% |
+
+> 状态符号：✅ 已发 / ⬜ 未做/待发
 
 ---
 
@@ -62,7 +71,8 @@ last_pipeline_run:
 2. **ep08 holiday**（节假日效应，7 卡独立脚本）— 时效性已过但内容价值高
 3. **ep11 rsi**（最新发布）— 深度版可同步推进
 
-最终顺序由用户决定，待 brainstorm 问题 3（目标读者）确定后定。
+小红书待发：ep16（macd_rsi）、ep17（macd_hist_filter）
+最终顺序由用户决定。
 
 ---
 

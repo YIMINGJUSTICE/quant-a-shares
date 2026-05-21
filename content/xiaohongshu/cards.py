@@ -618,6 +618,259 @@ def render_multi_nav_card(
     })
 
 
+def generate_social_cards_v2(
+    result_train: BacktestResult,
+    result_val: BacktestResult,
+    result_test: BacktestResult,
+    signal_type: str,
+    strategy_name: str,
+    strategy_conditions: str,
+    passed: bool,
+    issue_num: int,
+    output_path: str,
+    auto_open: bool = False,
+    # Phase 2 config fields (from StrategyConfig.phase2_*)
+    entry_factors: list | None = None,
+    joint_logic: str = "",
+    entry_timing: str = "T+1 开盘买入",
+    universe_desc: str = "沪深主板 · 市值50-500亿",
+    signal_exits: list | None = None,
+    stop_loss_pct: str = "8%",
+    max_hold_days: int = 10,
+    priority_items: list | None = None,
+    exit_timing: str = "次日开盘",
+    combo_title: str = "三年市场环境验证",
+    combo_rows: list | None = None,
+    combo_conclusion: str = "",
+    metrics_title: str = "指标有效性分析",
+    benchmark_note: str = "",
+    insight_title: str = "",
+    summary: str = "",
+    findings: list | None = None,
+    benchmark_bars=None,
+    nav_chart_subtitle: str = "",
+    upcoming_1_name: str = "", upcoming_1_teaser: str = "", upcoming_1_emoji: str = "📊",
+    upcoming_2_name: str = "", upcoming_2_teaser: str = "", upcoming_2_emoji: str = "📈",
+    cover_hook_lines: list | None = None,
+    cover_description: str = "",
+    comparison_strategy_key: str = "",
+    comparison_label: str = "",
+    comparison_strategy_key_2: str = "",
+    comparison_label_2: str = "",
+) -> str:
+    """Phase 2 八卡社媒卡片生成器（ep16+）。
+
+    卡片顺序：
+      1. 封面（cover_c.html）
+      2. 买入条件（entry_card.html）
+      3. 卖出条件（exit_card.html）
+      4. 因子组合对比（factor_combo_card.html）
+      5. 净值曲线图（multi_nav_card.html）
+      6. 指标有效性（metrics_card.html）
+      7. Findings（insight_card.html）
+      8. 免责声明（disclaimer_card.html）
+    """
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    results = [result_train, result_val, result_test]
+    year_labels = ["2022 熊市", "2023 震荡", "2024 牛市"]
+
+    def _ann(r):
+        return r.metrics.get("annual_return", 0.0)
+
+    def _wr(r):
+        return r.metrics.get("win_rate", 0.0)
+
+    def _dd(r):
+        return r.metrics.get("max_drawdown", 0.0)
+
+    def _sh(r):
+        return r.metrics.get("sharpe_ratio", 0.0)
+
+    # ── Card 1: 封面 ────────────────────────────────────────────────────────
+    cover_html = _render("cover_c.html", {
+        "issue_num": issue_num,
+        "cover_context": cover_description,
+        "cover_hook_lines": cover_hook_lines or [],
+    })
+
+    # ── Card 2: 买入条件 ────────────────────────────────────────────────────
+    entry_html = _render("entry_card.html", {
+        "issue_num": issue_num,
+        "entry_title": strategy_name,
+        "factors": entry_factors or [],
+        "joint_logic": joint_logic,
+        "entry_timing": entry_timing,
+        "universe_desc": universe_desc,
+    })
+
+    # ── Card 3: 卖出条件 ────────────────────────────────────────────────────
+    exit_html = _render("exit_card.html", {
+        "issue_num": issue_num,
+        "exit_title": "出场规则",
+        "signal_exits": signal_exits or [],
+        "stop_loss_pct": stop_loss_pct,
+        "stop_loss_detail": "次日开盘执行",
+        "max_hold_days": max_hold_days,
+        "fallback_detail": "防止长期套牢",
+        "priority_items": priority_items or [],
+        "exit_timing": exit_timing,
+    })
+
+    # ── Card 4: 因子组合对比 ────────────────────────────────────────────────
+    if combo_rows:
+        fc_rows = combo_rows
+    else:
+        # 自动从回测 metrics 生成年度三段对比
+        fc_rows = [
+            {
+                "label": "年化收益",
+                "sublabel": "(越高越好)",
+                "is_highlight": True,
+                "cells": [{"text": f"{_ann(r)*100:+.1f}%", "positive": _ann(r) > 0} for r in results],
+            },
+            {
+                "label": "历史上涨比例",
+                "sublabel": "(>50% 为优)",
+                "is_highlight": False,
+                "cells": [{"text": f"{_wr(r)*100:.0f}%", "positive": _wr(r) > 0.5} for r in results],
+            },
+            {
+                "label": "最大回撤",
+                "sublabel": "(越小越好)",
+                "is_highlight": False,
+                "cells": [{"text": f"{_dd(r)*100:.1f}%", "positive": _dd(r) < 0.2} for r in results],
+            },
+            {
+                "label": "夏普比率",
+                "sublabel": "(>1 为优)",
+                "is_highlight": False,
+                "cells": [{"text": f"{_sh(r):.2f}", "positive": _sh(r) > 1.0} for r in results],
+            },
+        ]
+
+    combo_html = _render("factor_combo_card.html", {
+        "issue_num": issue_num,
+        "card_title": combo_title,
+        "year_headers": year_labels,
+        "rows": fc_rows,
+        "conclusion_text": combo_conclusion,
+    })
+
+    # ── Card 5: 净值曲线图 ────────────────────────────────────────────────
+    combined_nav = _chain_nav(result_train.daily_nav, result_val.daily_nav, result_test.daily_nav)
+    nav_color = "#FF3B30" if passed else "#30D158"
+    nav_year_breaks = _nav_year_breaks_json(combined_nav)
+
+    benchmark_nav = _benchmark_chained_nav(
+        benchmark_bars, result_train, result_val, result_test
+    ) if benchmark_bars is not None else pd.Series(dtype=float)
+
+    # 构造 series_json 格式（multi_nav_card 期望数组）
+    # data 为百分比回报率，y轴直接加%显示：(nav - 1) * 100
+    def _nav_to_pct(nav_series):
+        return [(float(v) - 1) * 100 for v in nav_series]
+
+    def _final_str(pct_list):
+        v = pct_list[-1] if pct_list else 0
+        return f"{v:+.1f}%"
+
+    def _append_comparison(series, key, label, color):
+        nav_json = _load_comparison_nav_json(key)
+        if not nav_json or nav_json == "[]":
+            return
+        try:
+            raw = _json.loads(nav_json)
+            pct = _nav_to_pct(raw) if raw and max(abs(v) for v in raw if v is not None) <= 2.0 else raw
+            series.append({"label": label or key, "color": color, "data": pct, "final": _final_str(pct)})
+        except Exception:
+            pass
+
+    strategy_pct = _nav_to_pct(combined_nav.tolist())
+    labels_list = [str(idx.date() if hasattr(idx, "date") else idx) for idx in combined_nav.index]
+
+    import json as _json
+    series_data = [
+        {"label": strategy_name, "color": nav_color, "data": strategy_pct, "final": _final_str(strategy_pct)},
+    ]
+    _append_comparison(series_data, comparison_strategy_key, comparison_label, "#8E8E93")
+    _append_comparison(series_data, comparison_strategy_key_2, comparison_label_2, "#FF9500")
+    if not benchmark_nav.empty:
+        bench_pct = _nav_to_pct(benchmark_nav.tolist())
+        series_data.append({"label": "上证指数", "color": "#007AFF", "data": bench_pct, "final": _final_str(bench_pct)})
+
+    nav_html = _render("multi_nav_card.html", {
+        "issue_num": issue_num,
+        "card_title": f"净值曲线 · 2022–2024 三段验证",
+        "card_subtitle": nav_chart_subtitle or "万五手续费 · T+1 买入",
+        "series_json": _json.dumps(series_data),
+        "labels_json": _json.dumps(labels_list),
+        "year_breaks_json": nav_year_breaks,
+    })
+
+    # ── Card 6: 指标有效性分析 ────────────────────────────────────────────
+    metrics_rows = [
+        {
+            "name": "年化收益",
+            "threshold": ">0% 通过",
+            "cells": [{"text": f"{_ann(r)*100:+.1f}%", "status": "good" if _ann(r) > 0 else "bad"} for r in results],
+        },
+        {
+            "name": "历史上涨比例",
+            "threshold": ">50% 通过",
+            "cells": [{"text": f"{_wr(r)*100:.0f}%", "status": "good" if _wr(r) > 0.5 else "bad"} for r in results],
+        },
+        {
+            "name": "最大回撤",
+            "threshold": "<30% 通过",
+            "cells": [{"text": f"{_dd(r)*100:.1f}%", "status": "good" if _dd(r) < 0.3 else "bad"} for r in results],
+        },
+        {
+            "name": "夏普比率",
+            "threshold": ">0 为正",
+            "cells": [{"text": f"{_sh(r):.2f}", "status": "good" if _sh(r) > 0 else "bad"} for r in results],
+        },
+    ]
+    metrics_html = _render("metrics_card.html", {
+        "issue_num": issue_num,
+        "card_title": metrics_title,
+        "year_headers": year_labels,
+        "metrics": metrics_rows,
+        "benchmark_note": benchmark_note,
+    })
+
+    # ── Card 7: Findings ────────────────────────────────────────────────────
+    insight_html = _render("insight_card.html", {
+        "issue_num": issue_num,
+        "signal_type": signal_type,
+        "strategy_name": strategy_name,
+        "passed": passed,
+        "insight_title": insight_title or strategy_name,
+        "summary": summary,
+        "findings": findings or [],
+    })
+
+    # ── Card 8: 免责声明 ────────────────────────────────────────────────────
+    disclaimer_html = generate_disclaimer_card(
+        upcoming_1_name=upcoming_1_name, upcoming_1_teaser=upcoming_1_teaser, upcoming_1_emoji=upcoming_1_emoji,
+        upcoming_2_name=upcoming_2_name, upcoming_2_teaser=upcoming_2_teaser, upcoming_2_emoji=upcoming_2_emoji,
+    )
+
+    cards = [cover_html, entry_html, exit_html, combo_html, nav_html, metrics_html, insight_html, disclaimer_html]
+    card_labels = [
+        "封面 · 第①张", "买入条件 · 第②张", "卖出条件 · 第③张",
+        "因子对比 · 第④张", "净值曲线 · 第⑤张", "指标分析 · 第⑥张",
+        "Findings · 第⑦张", "免责声明 · 第⑧张",
+    ]
+
+    html_out = _combine_cards(cards, card_labels)
+    out.write_text(html_out, encoding="utf-8")
+    if auto_open:
+        webbrowser.open(str(out.resolve()))
+    return str(out)
+
+
 def _extract_body(html: str) -> str:
     """提取 <body>…</body> 之间的内容（含直接子级）。"""
     import re

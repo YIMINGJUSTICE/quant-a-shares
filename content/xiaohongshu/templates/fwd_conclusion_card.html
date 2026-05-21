@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display","Inter",-apple-system,BlinkMacSystemFont,
+               "PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+.card {
+  width: 390px; height: 520px;
+  background: #FFFFFF; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.top-bar { height: 4px; background: #FF6500; flex-shrink: 0; }
+.body {
+  flex: 1; display: flex; flex-direction: column;
+  padding: 16px 20px 0; overflow: hidden; min-height: 0;
+}
+
+.meta-row {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 8px;
+}
+.brand    { font-size: 11px; font-weight: 800; color: #E85D00; }
+.issue-badge {
+  font-size: 9px; font-weight: 700; color: #AEAEB2;
+  border: 1.5px solid #E5E5EA; border-radius: 20px; padding: 2px 8px;
+}
+
+.card-label {
+  font-size: 9px; font-weight: 700; color: #FF6500;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  background: #FFF3EC; border-radius: 4px;
+  padding: 2px 7px; display: inline-block; margin-bottom: 5px;
+}
+.card-title {
+  font-size: 18px; font-weight: 900; color: #1D1D1F;
+  letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 12px;
+}
+
+/* 判定徽章 */
+.verdict-badge {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 16px; border-radius: 10px; margin-bottom: 14px;
+  flex-shrink: 0;
+}
+.verdict-badge.pass {
+  background: #FFF3EC; border: 1.5px solid #FFD4B2;
+}
+.verdict-badge.fail {
+  background: #EFF9F3; border: 1.5px solid #BDEFD0;
+}
+.verdict-icon { font-size: 28px; line-height: 1; }
+.verdict-body { display: flex; flex-direction: column; gap: 2px; }
+.verdict-label {
+  font-size: 9px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.verdict-badge.pass .verdict-label { color: #E85D00; }
+.verdict-badge.fail .verdict-label { color: #1C7C3C; }
+.verdict-text  {
+  font-size: 20px; font-weight: 900; letter-spacing: -0.02em;
+}
+.verdict-badge.pass .verdict-text { color: #FF6500; }
+.verdict-badge.fail .verdict-text { color: #1C7C3C; }
+.verdict-sub {
+  font-size: 10px; font-weight: 500; color: #6E6E73;
+}
+
+/* 统计表 */
+.stat-table { width: 100%; border-collapse: separate; border-spacing: 0; margin-bottom: 12px; flex-shrink: 0; }
+.stat-table th {
+  font-size: 9px; font-weight: 700; color: #6E6E73;
+  letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 0 0 6px; text-align: center;
+}
+.stat-table th.left { text-align: left; }
+.th-divider td { height: 1px; background: #E5E5EA; padding: 0; }
+.stat-table td {
+  padding: 7px 4px; border-bottom: 1px solid #F5F5F7; vertical-align: middle;
+}
+.day-label {
+  font-size: 11px; font-weight: 700; color: #1D1D1F;
+}
+.best-marker {
+  display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  background: #FF6500; margin-left: 4px; vertical-align: middle;
+}
+.val-cell {
+  border-radius: 7px; padding: 5px 4px;
+  text-align: center; font-size: 13px; font-weight: 900; line-height: 1;
+}
+.val-cell.pos   { background: #FFF2F1; color: #C0392B; }
+.val-cell.neg   { background: #EFF9F3; color: #1C7C3C; }
+.val-cell.best  { background: #FFF3EC; color: #FF6500; }
+.wr-cell {
+  text-align: center; font-size: 12px; font-weight: 800; color: #3A3A3C;
+}
+.wr-cell.above50 { color: #C0392B; }
+.wr-cell.below50 { color: #6E6E73; }
+
+/* 关键发现框 */
+.finding-box {
+  background: #F8F8FA; border-left: 3px solid #FF6500;
+  border-radius: 0 6px 6px 0; padding: 10px 12px;
+  flex-shrink: 0;
+}
+.finding-box p {
+  font-size: 11px; font-weight: 500; color: #3A3A3C; line-height: 1.55;
+}
+.finding-box strong { color: #1D1D1F; font-weight: 700; }
+
+/* 底部 */
+.card-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 20px 10px; border-top: 1px solid #F2F2F2; flex-shrink: 0;
+  margin-top: auto;
+}
+.footer-hint  { font-size: 9px; font-weight: 500; color: #AEAEB2; }
+.footer-brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="meta-row">
+      <span class="brand">量化验证室</span>
+      <span class="issue-badge">第 {{ issue_num }} 期</span>
+    </div>
+
+    <div class="card-label">卖点诊断结论</div>
+    <div class="card-title">{{ strategy_name }}</div>
+
+    <div class="verdict-badge {% if is_passing %}pass{% else %}fail{% endif %}">
+      <div class="verdict-icon">{% if is_passing %}📈{% else %}📉{% endif %}</div>
+      <div class="verdict-body">
+        <span class="verdict-label">{% if is_passing %}建议卖点{% else %}诊断结论{% endif %}</span>
+        <span class="verdict-text">{{ verdict_text }}</span>
+        <span class="verdict-sub">{{ verdict_sub }}</span>
+      </div>
+    </div>
+
+    <table class="stat-table">
+      <thead>
+        <tr>
+          <th class="left" style="width:64px">持有天数</th>
+          <th>平均收益</th>
+          <th>上涨概率</th>
+          <th>25% 分位</th>
+          <th>75% 分位</th>
+        </tr>
+        <tr class="th-divider"><td colspan="5"></td></tr>
+      </thead>
+      <tbody>
+        {% for r in stat_rows %}
+        <tr>
+          <td>
+            <span class="day-label">{{ r.day }}</span>
+            {% if r.is_best %}<span class="best-marker"></span>{% endif %}
+          </td>
+          <td>
+            <div class="val-cell {% if r.is_best %}best{% elif r.is_pos %}pos{% else %}neg{% endif %}">
+              {{ r.mean }}
+            </div>
+          </td>
+          <td>
+            <div class="wr-cell {% if r.wr_above50 %}above50{% else %}below50{% endif %}">
+              {{ r.win_rate }}
+            </div>
+          </td>
+          <td style="text-align:center;font-size:11px;font-weight:600;color:{% if r.p25_pos %}#C0392B{% else %}#1C7C3C{% endif %}">{{ r.p25 }}</td>
+          <td style="text-align:center;font-size:11px;font-weight:600;color:{% if r.p75_pos %}#C0392B{% else %}#1C7C3C{% endif %}">{{ r.p75 }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="finding-box">
+      <p>{{ key_finding | safe }}</p>
+    </div>
+
+  </div>
+  <div class="card-footer">
+    <span class="footer-hint">n={{ n_signals }} · T+1开盘买入 · 2022–2024</span>
+    <span class="footer-brand">量化验证室</span>
+  </div>
+</div>
+</body>
+</html>

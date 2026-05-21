@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+               "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+.card {
+  width: 390px; height: 520px;
+  background: #FFFFFF; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.top-bar { height: 4px; background: #FF6500; flex-shrink: 0; }
+.body {
+  flex: 1; display: flex; flex-direction: column;
+  padding: 16px 20px 0; overflow: hidden; min-height: 0;
+}
+
+/* meta */
+.meta-row {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 8px;
+}
+.brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+.issue-badge {
+  font-size: 9px; font-weight: 700; color: #AEAEB2;
+  border: 1.5px solid #E5E5EA; border-radius: 20px; padding: 2px 8px;
+}
+
+/* 标题 */
+.card-label {
+  font-size: 9px; font-weight: 700; color: #FF6500;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  background: #FFF3EC; border-radius: 4px;
+  padding: 2px 7px; display: inline-block; margin-bottom: 5px;
+}
+.card-title {
+  font-size: 19px; font-weight: 900; color: #1D1D1F;
+  letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 14px;
+}
+
+/* 指标表格 */
+.table-wrap { flex: 1; min-height: 0; overflow: hidden; margin-bottom: 12px; }
+.metrics-table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  table-layout: fixed;
+}
+
+/* 表头 */
+.metrics-table th {
+  font-size: 9px; font-weight: 700; color: #6E6E73;
+  letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 0 0 8px; text-align: center;
+}
+.metrics-table th.metric-col { text-align: left; width: 96px; }
+
+.header-divider td { height: 1px; background: #E5E5EA; padding: 0; }
+
+/* 数据行 */
+.metrics-table .metric-row td {
+  padding: 8px 4px; vertical-align: middle;
+  border-bottom: 1px solid #F5F5F7;
+}
+.metrics-table .metric-row td.metric-col { padding-left: 0; }
+
+/* 指标名列 */
+.metric-name {
+  font-size: 11px; font-weight: 700; color: #1D1D1F; line-height: 1.2;
+}
+.metric-threshold {
+  font-size: 9px; font-weight: 400; color: #AEAEB2; margin-top: 2px;
+}
+
+/* 数值单元格
+   good  = 达标（橙色高亮）
+   bad   = 不达标（A股绿=跌=差）
+   neutral = 默认灰底 */
+.val-cell {
+  border-radius: 8px; padding: 6px 4px;
+  text-align: center; font-size: 14px; font-weight: 900; line-height: 1;
+}
+.val-cell.good    { background: #FFF2F1; color: #C0392B; }   /* 正收益/高Sharpe → 红底橙字感觉不对，用橙色 */
+.val-cell.good    { background: #FFF3EC; color: #E85D00; }   /* 达标 → 橙色 */
+.val-cell.bad     { background: #EFF9F3; color: #1C7C3C; }   /* 不达标 → 绿色（A股绿=坏） */
+.val-cell.neutral { background: #F8F8FA; color: #3A3A3C; }   /* 中性 */
+
+/* 图例 */
+.legend-row {
+  display: flex; gap: 12px; margin-bottom: 10px; flex-shrink: 0;
+}
+.legend-item {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 9px; font-weight: 500; color: #6E6E73;
+}
+.legend-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+}
+.legend-dot.good    { background: #E85D00; }
+.legend-dot.bad     { background: #1C7C3C; }
+.legend-dot.neutral { background: #C7C7CC; }
+
+/* 备注 */
+.benchmark-note {
+  font-size: 9px; font-weight: 400; color: #AEAEB2;
+  line-height: 1.5; margin-bottom: 10px; flex-shrink: 0;
+}
+
+/* 底部 */
+.card-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 0 10px; border-top: 1px solid #F2F2F2; flex-shrink: 0;
+}
+.footer-hint { font-size: 9px; font-weight: 500; color: #AEAEB2; }
+.footer-brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="meta-row">
+      <span class="brand">量化验证室</span>
+      <span class="issue-badge">第 {{ issue_num }} 期</span>
+    </div>
+
+    <div class="card-label">指标有效性分析</div>
+    <div class="card-title">{{ card_title }}</div>
+
+    <div class="legend-row">
+      <div class="legend-item">
+        <div class="legend-dot good"></div>达标
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot bad"></div>未达标
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot neutral"></div>中性
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="metrics-table">
+        <thead>
+          <tr>
+            <th class="metric-col"></th>
+            {% for h in year_headers %}
+            <th>{{ h }}</th>
+            {% endfor %}
+          </tr>
+          <tr class="header-divider">
+            <td colspan="{{ year_headers|length + 1 }}"></td>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in metrics %}
+          <tr class="metric-row">
+            <td class="metric-col">
+              <div class="metric-name">{{ m.name }}</div>
+              {% if m.threshold %}<div class="metric-threshold">基准 {{ m.threshold }}</div>{% endif %}
+            </td>
+            {% for v in m.cells %}
+            <td>
+              <div class="val-cell {{ v.status }}">{{ v.text }}</div>
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if benchmark_note %}
+    <div class="benchmark-note">{{ benchmark_note }}</div>
+    {% endif %}
+
+  </div>
+  <div class="card-footer">
+    <span class="footer-hint">含手续费 · 万五+印花税+滑点</span>
+    <span class="footer-brand">量化验证室</span>
+  </div>
+</div>
+</body>
+</html>

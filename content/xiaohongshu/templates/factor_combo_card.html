@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+               "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+.card {
+  width: 390px; height: 520px;
+  background: #FFFFFF; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.top-bar { height: 4px; background: #FF6500; flex-shrink: 0; }
+.body {
+  flex: 1; display: flex; flex-direction: column;
+  padding: 16px 20px 0; overflow: hidden; min-height: 0;
+}
+
+/* meta */
+.meta-row {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 8px;
+}
+.brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+.issue-badge {
+  font-size: 9px; font-weight: 700; color: #AEAEB2;
+  border: 1.5px solid #E5E5EA; border-radius: 20px; padding: 2px 8px;
+}
+
+/* 标题 */
+.card-label {
+  font-size: 9px; font-weight: 700; color: #FF6500;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  background: #FFF3EC; border-radius: 4px;
+  padding: 2px 7px; display: inline-block; margin-bottom: 5px;
+}
+.card-title {
+  font-size: 19px; font-weight: 900; color: #1D1D1F;
+  letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 14px;
+}
+
+/* 表格 */
+.table-wrap { flex: 1; min-height: 0; overflow: hidden; margin-bottom: 10px; }
+.combo-table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  table-layout: fixed;
+}
+
+.combo-table th {
+  font-size: 9px; font-weight: 700; color: #6E6E73;
+  letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 0 0 8px; text-align: center;
+}
+.combo-table th:first-child { text-align: left; width: 100px; }
+
+.header-divider td { height: 1px; background: #E5E5EA; padding: 0; }
+
+/* 普通行 */
+.combo-table .data-row td {
+  padding: 9px 4px; vertical-align: middle;
+  border-bottom: 1px solid #F5F5F7;
+}
+.combo-table .data-row td:first-child { padding-left: 0; }
+
+/* 高亮行（当前策略组合） */
+.combo-table .highlight-row td {
+  padding: 9px 4px; vertical-align: middle;
+  background: #FFF8F2;
+}
+.combo-table .highlight-row td:first-child {
+  padding-left: 10px; border-radius: 10px 0 0 10px;
+}
+.combo-table .highlight-row td:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+/* 方案名列 */
+.combo-name {
+  font-size: 11.5px; font-weight: 800; color: #1D1D1F; line-height: 1.2;
+}
+.combo-name.hl { color: #FF6500; }
+.combo-sub {
+  font-size: 9px; font-weight: 500; color: #AEAEB2; margin-top: 2px;
+}
+
+/* 数值单元格：A股色 - 正数红，负数绿 */
+.val-cell {
+  background: #F8F8FA; border-radius: 8px;
+  padding: 7px 4px; text-align: center;
+  font-size: 14px; font-weight: 900; line-height: 1;
+}
+.val-cell.pos { background: #FFF2F1; color: #C0392B; }  /* 正数=红色 */
+.val-cell.neg { background: #EFF9F3; color: #1C7C3C; }  /* 负数=绿色 */
+.val-cell.hl-pos { background: #FFE8D6; color: #C0392B; font-size: 15px; }
+.val-cell.hl-neg { background: #E0F5E9; color: #1C7C3C; font-size: 15px; }
+
+/* 结论框 */
+.conclusion-box {
+  background: #FFF8F2; border: 1px solid #FFD4B2;
+  border-radius: 10px; padding: 10px 14px;
+  flex-shrink: 0;
+}
+.conclusion-label {
+  font-size: 9px; font-weight: 800; color: #FF6500;
+  letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 4px;
+}
+.conclusion-text {
+  font-size: 11px; font-weight: 400; color: #3A3A3C; line-height: 1.6;
+}
+.conclusion-text strong { font-weight: 700; color: #1D1D1F; }
+
+/* 底部 */
+.card-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 0 10px; border-top: 1px solid #F2F2F2; flex-shrink: 0;
+}
+.footer-hint { font-size: 9px; font-weight: 500; color: #AEAEB2; }
+.footer-brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="meta-row">
+      <span class="brand">量化验证室</span>
+      <span class="issue-badge">第 {{ issue_num }} 期</span>
+    </div>
+
+    <div class="card-label">因子组合对比</div>
+    <div class="card-title">{{ card_title }}</div>
+
+    <div class="table-wrap">
+      <table class="combo-table">
+        <thead>
+          <tr>
+            <th></th>
+            {% for h in year_headers %}
+            <th>{{ h }}</th>
+            {% endfor %}
+          </tr>
+          <tr class="header-divider">
+            <td colspan="{{ year_headers|length + 1 }}"></td>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr class="{{ 'highlight-row' if row.is_highlight else 'data-row' }}">
+            <td>
+              <div class="combo-name {{ 'hl' if row.is_highlight else '' }}">{{ row.label }}</div>
+              {% if row.sublabel %}<div class="combo-sub">{{ row.sublabel }}</div>{% endif %}
+            </td>
+            {% for v in row.cells %}
+            <td>
+              {% if row.is_highlight %}
+                <div class="val-cell {{ 'hl-pos' if v.positive else 'hl-neg' }}">{{ v.text }}</div>
+              {% else %}
+                <div class="val-cell {{ 'pos' if v.positive else 'neg' }}">{{ v.text }}</div>
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if conclusion_text %}
+    <div class="conclusion-box">
+      <div class="conclusion-label">⚡ 数据结论</div>
+      <div class="conclusion-text">{{ conclusion_text }}</div>
+    </div>
+    {% endif %}
+
+  </div>
+  <div class="card-footer">
+    <span class="footer-hint">同参数 · 同股票池 · 含手续费</span>
+    <span class="footer-brand">量化验证室</span>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,58 @@
+/* 量化验证室 · 卡片设计 Token 单一来源
+ *
+ * 所有视觉常量在此定义。模板应通过 CSS var() 引用，
+ * 禁止在模板内硬编码等价色值。
+ * 修改任何视觉常量时，只改这一个文件。
+ */
+
+:root {
+
+  /* ── 品牌色 ─────────────────────────────────────────── */
+  --brand:           #FF6500;
+  --brand-dark:      #E85D00;
+  --brand-bg:        #FFF3EC;
+  --brand-border:    #FFD4B2;
+
+  /* ── A股颜色（红涨绿跌，不可反转）────────────────────
+   *  正收益 / 涨 = 红
+   *  负收益 / 跌 = 绿
+   *
+   *  ⛔ 禁止使用西方惯例色（lint 会检测）：
+   *     #16a34a  ← 西方"绿=好"
+   *     #ef4444  ← 西方"红=坏"
+   *     #dcfce7  ← 西方通过底色
+   *     #fee2e2  ← 西方失败底色
+   * ─────────────────────────────────────────────────── */
+  --color-up:         #FF3B30;  /* 正收益·涨·通过 */
+  --color-up-bg:      #FFF2F1;
+  --color-up-border:  #FFD4D0;
+  --color-down:       #30D158;  /* 负收益·跌·未通过 */
+  --color-down-bg:    #EFF9F3;
+  --color-down-border:#BDEFD0;
+  --color-neutral:    #FF9F0A;  /* 中性指标 */
+
+  /* ── 文字 ────────────────────────────────────────────── */
+  --text-primary:    #1D1D1F;
+  --text-secondary:  #3A3A3C;
+  --text-muted:      #6E6E73;
+  --text-faint:      #AEAEB2;
+  --text-ghost:      #C7C7CC;
+
+  /* ── 背景与边框 ──────────────────────────────────────── */
+  --card-bg:         #FFFFFF;   /* ⛔ 禁用 #fffbf5（奶油色） */
+  --bg-subtle:       #F8F8FA;
+  --bg-gray:         #F2F2F7;
+  --border-light:    #E5E5EA;
+  --border-faint:    #F2F2F2;
+
+  /* ── 卡片结构（模板内禁止覆盖这些值）────────────────── */
+  --card-width:      390px;
+  --card-height:     520px;
+  --card-radius:     0px;       /* ⛔ 禁用 border-radius: 20px */
+  --top-bar-height:  4px;       /* ⛔ 禁用 6px */
+  --top-bar-color:   #FF6500;   /* ⛔ 禁用渐变 */
+
+  /* ── 字体栈 ──────────────────────────────────────────── */
+  --font-stack: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont,
+                "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}

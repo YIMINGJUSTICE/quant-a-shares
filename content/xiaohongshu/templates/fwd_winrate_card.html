@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "SF Pro Display","Inter",-apple-system,BlinkMacSystemFont,
+               "PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+.card {
+  width: 390px; height: 520px;
+  background: #FFFFFF; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.top-bar { height: 4px; background: #FF6500; flex-shrink: 0; }
+.body {
+  flex: 1; display: flex; flex-direction: column;
+  padding: 14px 20px 0; overflow: hidden; min-height: 0;
+}
+
+.meta-row {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 7px;
+}
+.brand    { font-size: 11px; font-weight: 800; color: #E85D00; }
+.issue-badge {
+  font-size: 9px; font-weight: 700; color: #AEAEB2;
+  border: 1.5px solid #E5E5EA; border-radius: 20px; padding: 2px 8px;
+}
+
+.card-label {
+  font-size: 9px; font-weight: 700; color: #FF6500;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  background: #FFF3EC; border-radius: 4px;
+  padding: 2px 7px; display: inline-block; margin-bottom: 4px;
+}
+.card-title {
+  font-size: 18px; font-weight: 900; color: #1D1D1F;
+  letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 3px;
+}
+.card-sub {
+  font-size: 9px; font-weight: 400; color: #AEAEB2;
+  letter-spacing: 0.03em; margin-bottom: 8px;
+}
+
+/* 图例 */
+.legend-row {
+  display: flex; gap: 10px; flex-shrink: 0;
+  background: #F8F8FA; border-radius: 6px; padding: 5px 10px;
+  margin-bottom: 8px;
+}
+.legend-item { display: flex; align-items: center; gap: 4px; }
+.legend-dot  {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+}
+.legend-label { font-size: 9px; font-weight: 600; color: #3D3D3F; }
+.legend-line-h {
+  width: 16px; height: 3px; border-radius: 2px; flex-shrink: 0;
+}
+
+/* 图表区 */
+.chart-wrap {
+  flex: 1; min-height: 0; position: relative; margin-bottom: 10px;
+}
+
+/* 底部数据行：列数由 n_disp 动态注入 inline style */
+.stat-grid {
+  display: grid;
+  gap: 3px; flex-shrink: 0; margin-bottom: 2px;
+}
+.sg-head {
+  font-size: {% if n_disp > 5 %}7.5{% else %}8.5{% endif %}px;
+  font-weight: 700; color: #6E6E73;
+  letter-spacing: 0.03em; text-align: center; padding: 3px 0;
+  min-width: 0; overflow: hidden;
+}
+.sg-head.left { text-align: left; }
+.sg-cell {
+  font-size: {% if n_disp > 5 %}9{% else %}10{% endif %}px;
+  font-weight: 800; text-align: center;
+  padding: 5px 2px; border-radius: 5px; line-height: 1;
+  min-width: 0; overflow: hidden;
+}
+.sg-label {
+  font-size: 9px; font-weight: 600; color: #6E6E73;
+  display: flex; align-items: center; padding: 5px 0;
+  min-width: 0;
+}
+.sg-cell.pos  { background: #FFF2F1; color: #C0392B; }
+.sg-cell.neg  { background: #EFF9F3; color: #1C7C3C; }
+.sg-cell.hi   { background: #FFF3EC; color: #FF6500; }  /* 最优列 */
+.sg-cell.wr-hi { background: #FFF3EC; color: #FF6500; }
+.sg-cell.wr-lo { background: #F8F8FA; color: #6E6E73; }
+
+/* 底部 */
+.card-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 7px 20px 10px; border-top: 1px solid #F2F2F2; flex-shrink: 0;
+}
+.footer-hint  { font-size: 9px; font-weight: 500; color: #AEAEB2; }
+.footer-brand { font-size: 11px; font-weight: 800; color: #E85D00; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top-bar"></div>
+  <div class="body">
+
+    <div class="meta-row">
+      <span class="brand">量化验证室</span>
+      <span class="issue-badge">第 {{ issue_num }} 期</span>
+    </div>
+
+    <div class="card-label">胜率诊断</div>
+    <div class="card-title">持有越久，赢面越低？</div>
+    <div class="card-sub">上涨概率低于 50% = 亏损次数 > 盈利次数</div>
+
+    <div class="legend-row">
+      <div class="legend-item">
+        <div class="legend-dot" style="background:#FF3B30"></div>
+        <span class="legend-label">2022 熊</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background:#FF9F0A"></div>
+        <span class="legend-label">2023 震</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background:#5E5CE6"></div>
+        <span class="legend-label">2024 牛</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-line-h" style="background:#1D1D1F"></div>
+        <span class="legend-label">全体</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-line-h" style="background:#FF3B30;height:2px;border-top: 1.5px dashed #FF3B30;background:none"></div>
+        <span class="legend-label" style="color:#FF3B30">50% 基准</span>
+      </div>
+    </div>
+
+    <div class="chart-wrap">
+      <canvas id="wrChart"></canvas>
+    </div>
+
+    <!-- 底部数据行，列宽由 n_disp 动态决定 -->
+    <div class="stat-grid" style="grid-template-columns: 52px repeat({{ n_disp }}, 1fr)">
+      <div class="sg-head left"></div>
+      {% for r in stat_rows %}
+      <div class="sg-head">{{ r.day }}</div>
+      {% endfor %}
+
+      <div class="sg-label">均值</div>
+      {% for r in stat_rows %}
+      <div class="sg-cell {% if r.is_best %}hi{% elif r.is_pos %}pos{% else %}neg{% endif %}">
+        {{ r.mean }}
+      </div>
+      {% endfor %}
+
+      <div class="sg-label">胜率</div>
+      {% for r in stat_rows %}
+      <div class="sg-cell {% if r.is_best %}wr-hi{% elif r.wr_above50 %}pos{% else %}wr-lo{% endif %}">
+        {{ r.win_rate }}
+      </div>
+      {% endfor %}
+    </div>
+
+  </div>
+  <div class="card-footer">
+    <span class="footer-hint">橙色 = 理论最优持有天数</span>
+    <span class="footer-brand">量化验证室</span>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  const labels = {{ wr_labels_json }};
+  const wrAll  = {{ wr_overall_json }};
+  const wr2022 = {{ wr_2022_json }};
+  const wr2023 = {{ wr_2023_json }};
+  const wr2024 = {{ wr_2024_json }};
+
+  /* 50% 基准线插件 */
+  const refLine50 = {
+    id: "refLine50",
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea, scales } = chart;
+      const y50 = scales.y.getPixelForValue(50);
+      if (y50 < chartArea.top || y50 > chartArea.bottom) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(chartArea.left, y50);
+      ctx.lineTo(chartArea.right, y50);
+      ctx.strokeStyle = "#FF3B30";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 3]);
+      ctx.globalAlpha = 0.55;
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  const datasets = [];
+  if (wr2022) datasets.push({
+    type: "bar", data: wr2022, backgroundColor: "rgba(255,59,48,0.55)",
+    borderWidth: 0, barPercentage: 0.75, categoryPercentage: 0.85,
+  });
+  if (wr2023) datasets.push({
+    type: "bar", data: wr2023, backgroundColor: "rgba(255,159,10,0.55)",
+    borderWidth: 0, barPercentage: 0.75, categoryPercentage: 0.85,
+  });
+  if (wr2024) datasets.push({
+    type: "bar", data: wr2024, backgroundColor: "rgba(94,92,230,0.55)",
+    borderWidth: 0, barPercentage: 0.75, categoryPercentage: 0.85,
+  });
+  datasets.push({
+    type: "line", data: wrAll, borderColor: "#1D1D1F",
+    borderWidth: 2.2, fill: false, tension: 0.3,
+    pointRadius: 3.5, pointBackgroundColor: "#1D1D1F",
+    pointHoverRadius: 0, order: 0,
+  });
+
+  new Chart(document.getElementById("wrChart"), {
+    type: "bar",
+    plugins: [refLine50],
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: {
+        x: {
+          ticks: { color: "#AEAEB2", font: { size: 9 }, maxRotation: 0 },
+          grid:  { display: false },
+          border: { display: false },
+        },
+        y: {
+          min: 0, max: 80,
+          ticks: {
+            color: "#AEAEB2", font: { size: 8 }, maxTicksLimit: 5,
+            callback: v => v + "%",
+          },
+          grid:  { color: "rgba(0,0,0,0.04)" },
+          border: { display: false },
+        },
+      },
+    },
+  });
+})();
+</script>
+</body>
+</html>
