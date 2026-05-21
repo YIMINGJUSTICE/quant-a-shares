@@ -11,13 +11,20 @@ import json
 import warnings
 from datetime import date
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 import pandas as pd
 
+# 复权方式：1=后复权，2=前复权，3=不复权
+_ADJUSTFLAG = "1"
+
+# 日线请求字段
+_FIELDS = ("date,code,open,high,low,close,preclose,"
+           "volume,amount,turn,pctChg,tradestatus,isST,peTTM,pbMRQ")
+
 # 数值型字段
 _FLOAT_COLS = ["open", "high", "low", "close", "preclose",
-               "volume", "amount", "turn", "pctChg"]
+               "volume", "amount", "turn", "pctChg", "peTTM", "pbMRQ"]
 
 
 def _parse_daily_bars(rows: List[dict]) -> pd.DataFrame:
@@ -50,9 +57,10 @@ class BaoFetcher:
         calendar = fetcher.get_trading_calendar("2022-01-01", "2022-12-31")
     """
 
-    def __init__(self, cache_dir: str = "data/cache") -> None:
+    def __init__(self, cache_dir: str = "data/cache", bars_dir: str = "data/bars") -> None:
         self._cache_dir = Path(cache_dir)
         self._cache_dir.mkdir(parents=True, exist_ok=True)
+        self._bars_dir = Path(bars_dir)
 
     def get_all_a_shares(self, date: str) -> List[str]:
         """
@@ -177,7 +185,9 @@ class BaoFetcher:
         end: str,
     ) -> pd.DataFrame:
         """
-        批量拉取日线数据，结果缓存为 Parquet。
+        批量拉取日线数据（后复权）。
+
+        优先从 bars_dir per-stock 文件读取；不存在时走 API 并写入 hash 缓存。
 
         Args:
             codes:  股票代码列表，如 ["sh.600000", "sz.000001"]
@@ -186,28 +196,59 @@ class BaoFetcher:
 
         Returns:
             DataFrame，列：date(str), code, open, high, low, close, preclose,
-                         pctChg(%), turn(%), volume, amount(元), tradestatus, isST
+                         pctChg(%), turn(%), volume, amount(元), tradestatus, isST,
+                         peTTM, pbMRQ
         """
+        if self._bars_dir and self._bars_dir.exists():
+            return self._get_from_bars(codes, start, end)
+
         codes_hash = hashlib.md5(",".join(sorted(codes)).encode()).hexdigest()
-        cache_path = self._cache_dir / f"bao_{start}_{end}_{codes_hash}.parquet"
+        cache_path = self._cache_dir / f"bao_{_ADJUSTFLAG}_{start}_{end}_{codes_hash}.parquet"
         if cache_path.exists():
             return pd.read_parquet(cache_path)
 
-        fields = ("date,code,open,high,low,close,preclose,"
-                  "volume,amount,turn,pctChg,tradestatus,isST")
-        all_rows: List[dict] = []
+        df = self._fetch_from_api(codes, start, end)
+        if not df.empty:
+            df.to_parquet(cache_path, index=False)
+        return df
 
+    def _get_from_bars(self, codes: List[str], start: str, end: str) -> pd.DataFrame:
+        """从 bars_dir per-stock parquet 文件组装数据，缺失的 code 回退到 API。"""
+        frames: List[pd.DataFrame] = []
+        missing: List[str] = []
+        for code in codes:
+            path = self._bars_dir / f"{code.replace('.', '_')}.parquet"
+            if path.exists():
+                df = pd.read_parquet(path)
+                df = df[(df["date"] >= start) & (df["date"] <= end)]
+                if not df.empty:
+                    frames.append(df)
+            else:
+                missing.append(code)
+
+        if missing:
+            fetched = self._fetch_from_api(missing, start, end)
+            if not fetched.empty:
+                frames.append(fetched)
+
+        if not frames:
+            return pd.DataFrame(columns=["date", "code"] + _FLOAT_COLS + ["tradestatus", "isST"])
+        return pd.concat(frames, ignore_index=True)
+
+    def _fetch_from_api(self, codes: List[str], start: str, end: str) -> pd.DataFrame:
+        """直接调 BaoStock API 拉取数据，不读写缓存。"""
+        all_rows: List[dict] = []
         import baostock as bs
         bs.login()
         try:
             for code in codes:
                 rs = bs.query_history_k_data_plus(
                     code,
-                    fields,
+                    _FIELDS,
                     start_date=start,
                     end_date=end,
                     frequency="d",
-                    adjustflag="3",
+                    adjustflag=_ADJUSTFLAG,
                 )
                 if rs.error_code != "0":
                     warnings.warn(
@@ -220,9 +261,4 @@ class BaoFetcher:
                     all_rows.extend(df_code.to_dict("records"))
         finally:
             bs.logout()
-
-        df = _parse_daily_bars(all_rows)
-        # 只缓存有效数据，避免网络失败时写入空文件导致后续读取异常
-        if not df.empty:
-            df.to_parquet(cache_path, index=False)
-        return df
+        return _parse_daily_bars(all_rows)
