@@ -130,11 +130,13 @@ class BacktestStage(Stage):
         else:
             active_exits = [FixedHoldExit(hold_days=hold_days)]
 
+        entry_basis = getattr(cfg, "entry_basis", "next_open")
         result_train, result_val, result_test = _run_split(
             context["signal_fn"],
             context["trading_days"],
             context["bars_by_date"],
             exits=active_exits,
+            entry_basis=entry_basis,
         )
         context["result_train"] = result_train
         context["result_val"] = result_val
@@ -183,7 +185,7 @@ class RenderXiaohongshuStage(Stage):
     def run(self, context: dict, **kwargs) -> dict:
         from pathlib import Path
         from content.xiaohongshu.post import generate as generate_post
-        from content.xiaohongshu.cards import generate_social_cards, generate_analysis_panel
+        from content.xiaohongshu.cards import generate_social_cards, generate_social_cards_v2, generate_analysis_panel
 
         cfg = context["strategy_config"]
         output_dir = Path(f"output/ep{cfg.issue_num:02d}-{context['strategy_key']}")
@@ -211,41 +213,86 @@ class RenderXiaohongshuStage(Stage):
             auto_open=False,
         )
 
-        # 社媒卡片
+        # 社媒卡片：v2 = Phase 2 八卡流程，v1 = 兼容旧五卡流程
         cards_path = str(output_dir / "cards.html")
-        generate_social_cards(
-            result_train=context["result_train"],
-            result_val=context["result_val"],
-            result_test=context["result_test"],
-            signal_type=cfg.signal_type,
-            strategy_name=cfg.strategy_name,
-            strategy_conditions=cfg.strategy_conditions,
-            passed=cfg.passed,
-            insight=cfg.insight,
-            cover_type=cfg.cover_type,
-            cover_description=cfg.cover_description,
-            cover_hook_lines=cfg.cover_hook_lines,
-            issue_num=cfg.issue_num,
-            output_path=cards_path,
-            auto_open=False,
-            insight_title=cfg.insight_title,
-            summary=cfg.summary,
-            findings=context.get("findings", []),
-            benchmark_bars=context.get("szzz_bars"),
-            nav_chart_subtitle=cfg.nav_chart_subtitle,
-            explainer_title=cfg.explainer_title,
-            explainer_body=cfg.explainer_body,
-            explainer_chart_type=cfg.explainer_chart_type,
-            explainer_chart_label=cfg.explainer_chart_label,
-            upcoming_1_name=cfg.upcoming_1_name,
-            upcoming_1_teaser=cfg.upcoming_1_teaser,
-            upcoming_1_emoji=cfg.upcoming_1_emoji,
-            upcoming_2_name=cfg.upcoming_2_name,
-            upcoming_2_teaser=cfg.upcoming_2_teaser,
-            upcoming_2_emoji=cfg.upcoming_2_emoji,
-            comparison_strategy_key=cfg.comparison_strategy_key,
-            comparison_label=cfg.comparison_label,
-        )
+        if getattr(cfg, "card_version", "v1") == "v2":
+            generate_social_cards_v2(
+                result_train=context["result_train"],
+                result_val=context["result_val"],
+                result_test=context["result_test"],
+                signal_type=cfg.signal_type,
+                strategy_name=cfg.strategy_name,
+                strategy_conditions=cfg.strategy_conditions,
+                passed=cfg.passed,
+                issue_num=cfg.issue_num,
+                output_path=cards_path,
+                auto_open=False,
+                entry_factors=getattr(cfg, "phase2_entry_factors", []),
+                joint_logic=getattr(cfg, "phase2_joint_logic", ""),
+                entry_timing=getattr(cfg, "phase2_entry_timing", "T+1 开盘买入"),
+                universe_desc=getattr(cfg, "phase2_universe_desc", "沪深主板 · 市值50-500亿"),
+                signal_exits=getattr(cfg, "phase2_signal_exits", []),
+                stop_loss_pct=getattr(cfg, "phase2_stop_loss_pct", "8%"),
+                max_hold_days=getattr(cfg, "phase2_max_hold_days", 10),
+                priority_items=getattr(cfg, "phase2_priority_items", []),
+                exit_timing=getattr(cfg, "phase2_exit_timing", "次日开盘"),
+                combo_title=getattr(cfg, "phase2_combo_title", "三年市场环境验证"),
+                combo_rows=getattr(cfg, "phase2_combo_rows", []),
+                combo_conclusion=getattr(cfg, "phase2_combo_conclusion", ""),
+                metrics_title=getattr(cfg, "phase2_metrics_title", "指标有效性分析"),
+                benchmark_note=getattr(cfg, "phase2_benchmark_note", ""),
+                insight_title=cfg.insight_title,
+                summary=cfg.summary,
+                findings=context.get("findings", []),
+                benchmark_bars=context.get("szzz_bars"),
+                nav_chart_subtitle=cfg.nav_chart_subtitle,
+                upcoming_1_name=cfg.upcoming_1_name,
+                upcoming_1_teaser=cfg.upcoming_1_teaser,
+                upcoming_1_emoji=cfg.upcoming_1_emoji,
+                upcoming_2_name=cfg.upcoming_2_name,
+                upcoming_2_teaser=cfg.upcoming_2_teaser,
+                upcoming_2_emoji=cfg.upcoming_2_emoji,
+                cover_hook_lines=cfg.cover_hook_lines,
+                cover_description=cfg.cover_description,
+                comparison_strategy_key=cfg.comparison_strategy_key,
+                comparison_label=cfg.comparison_label,
+                comparison_strategy_key_2=getattr(cfg, "comparison_strategy_key_2", ""),
+                comparison_label_2=getattr(cfg, "comparison_label_2", ""),
+            )
+        else:
+            generate_social_cards(
+                result_train=context["result_train"],
+                result_val=context["result_val"],
+                result_test=context["result_test"],
+                signal_type=cfg.signal_type,
+                strategy_name=cfg.strategy_name,
+                strategy_conditions=cfg.strategy_conditions,
+                passed=cfg.passed,
+                insight=cfg.insight,
+                cover_type=cfg.cover_type,
+                cover_description=cfg.cover_description,
+                cover_hook_lines=cfg.cover_hook_lines,
+                issue_num=cfg.issue_num,
+                output_path=cards_path,
+                auto_open=False,
+                insight_title=cfg.insight_title,
+                summary=cfg.summary,
+                findings=context.get("findings", []),
+                benchmark_bars=context.get("szzz_bars"),
+                nav_chart_subtitle=cfg.nav_chart_subtitle,
+                explainer_title=cfg.explainer_title,
+                explainer_body=cfg.explainer_body,
+                explainer_chart_type=cfg.explainer_chart_type,
+                explainer_chart_label=cfg.explainer_chart_label,
+                upcoming_1_name=cfg.upcoming_1_name,
+                upcoming_1_teaser=cfg.upcoming_1_teaser,
+                upcoming_1_emoji=cfg.upcoming_1_emoji,
+                upcoming_2_name=cfg.upcoming_2_name,
+                upcoming_2_teaser=cfg.upcoming_2_teaser,
+                upcoming_2_emoji=cfg.upcoming_2_emoji,
+                comparison_strategy_key=cfg.comparison_strategy_key,
+                comparison_label=cfg.comparison_label,
+            )
         context["panel_path"] = panel_path
         context["cards_path"] = cards_path
 
@@ -269,6 +316,28 @@ class RenderXiaohongshuStage(Stage):
             context["score_report"] = score_report
         except Exception:
             pass
+
+        # 前向收益卡片（3张）
+        try:
+            from content.xiaohongshu.forward_return_cards import generate_forward_return_cards
+            fwd_path = str(output_dir / "forward_return_cards.html")
+            generate_forward_return_cards(
+                signal_fn=context["signal_fn"],
+                trading_days=context["trading_days"],
+                bars_by_date=context["bars_by_date"],
+                issue_num=cfg.issue_num,
+                strategy_name=cfg.strategy_name,
+                output_path=fwd_path,
+                max_hold_days=getattr(cfg, "fwd_hold_days", 5),
+                auto_open=False,
+            )
+            context["fwd_return_cards_path"] = fwd_path
+            fwd_screenshots_dir = str(output_dir / "screenshots_fwd")
+            from run.screenshot_cards import screenshot_cards
+            fwd_screenshot_paths = screenshot_cards(fwd_path, fwd_screenshots_dir)
+            context["fwd_screenshot_paths"] = fwd_screenshot_paths
+        except Exception as e:
+            print(f"[warn] 前向收益卡片生成失败：{e}")
 
         return context
 
@@ -298,7 +367,7 @@ class RenderWechatStage(Stage):
 
         benchmark = context.get("szzz_bars")
         benchmark_nav = None
-        if benchmark is not None and "close" in benchmark.columns:
+        if benchmark is not None and isinstance(benchmark, pd.DataFrame) and "date" in benchmark.columns and "close" in benchmark.columns and not benchmark.empty:
             benchmark_nav = benchmark.set_index("date")["close"]
             benchmark_nav = benchmark_nav / benchmark_nav.iloc[0]
 

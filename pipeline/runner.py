@@ -46,6 +46,7 @@ def run(
         force: True时忽略缓存，强制重新执行
         **kwargs: 传递给各Stage的额外参数（max_stocks, hold_days等）
     """
+    from pathlib import Path
     from run.strategy_registry import get_registry
 
     cfg = get_registry()[strategy_key]
@@ -59,6 +60,15 @@ def run(
     # 输出目录
     output_dir = f"output/ep{cfg.issue_num:02d}-{strategy_key}"
     stage_data_dir = f"{output_dir}/stage_data"
+
+    # 已发布保护：published.lock 存在时拒绝重跑，防止历史数据被覆盖
+    lock_path = Path(output_dir) / "published.lock"
+    if lock_path.exists() and not force:
+        raise RuntimeError(
+            f"策略 '{strategy_key}' 已标记为已发布（{lock_path}）。\n"
+            f"历史发布数据受保护，禁止覆盖。\n"
+            f"如需强制重跑请加 --force 参数，但这会改变已发布的对照基准数据。"
+        )
 
     # 缓存配置
     cache_config = {"key": strategy_key, "hold_days": kwargs.get("hold_days", 1)}

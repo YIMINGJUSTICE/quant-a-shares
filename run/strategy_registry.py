@@ -69,6 +69,14 @@ class StrategyConfig:
     # 详细 spec: docs/superpowers/specs/2026-05-11-exit-signal-mvp-design.md 第 7 节
     exits: list = field(default_factory=list)
 
+    # ── 入场时机 ──────────────────────────────────────────────────────────────
+    # "next_open"（默认）：信号日 T 存入队列，T+1 开盘买入
+    # "today_close"    ：信号日 T 尾盘（收盘价）立即买入，hold_days 从 0 开始计
+    entry_basis: str = "next_open"
+
+    # 前向收益分析追踪天数（短期策略用 5，中期策略用 10-30）
+    fwd_hold_days: int = 5
+
     # ── 扫盲页（explainer_card.html）──────────────────────────────────────
     explainer_title: str = ""         # "什么是MACD金叉？"
     explainer_body: str = ""          # 2-3句小白说明
@@ -101,6 +109,39 @@ class StrategyConfig:
     comparison_strategy_key: str = ""
     comparison_label: str = ""   # 图例文字，如 "ep03 普通金叉"
 
+    # 第二条对照线（v2 卡片专用，v1 忽略）
+    comparison_strategy_key_2: str = ""
+    comparison_label_2: str = ""
+
+    # ── Phase 2 卡片系统（ep16+，card_version="v2"）────────────────────────
+    # 留空/不设 → 退回 v1（5张卡）；"v2" → 8张卡 Phase 2 流程
+    card_version: str = "v1"
+
+    # Card 2 — 买入条件（entry_card.html）
+    # factors: [{icon, name, condition, detail(可选)}]
+    phase2_entry_factors: list = field(default_factory=list)
+    phase2_joint_logic: str = ""       # 联合逻辑说明，如 "5日窗口同时满足"
+    phase2_entry_timing: str = ""      # 执行时机，如 "T+1 开盘买入"
+    phase2_universe_desc: str = ""     # 股票池描述，如 "沪深主板 · 市值50-500亿"
+
+    # Card 3 — 卖出条件（exit_card.html）
+    # signal_exits: [{icon, name, detail(可选)}]，空列表=纯固定持仓
+    phase2_signal_exits: list = field(default_factory=list)
+    phase2_stop_loss_pct: str = "8%"   # 止损幅度，如 "-8%"
+    phase2_max_hold_days: int = 10     # 兜底持仓天数
+    phase2_priority_items: list = field(default_factory=list)  # 优先级链
+    phase2_exit_timing: str = ""       # 执行时机，如 "次日开盘"
+
+    # Card 4 — 因子组合对比（factor_combo_card.html）
+    # 留空 → 自动从回测 metrics 生成年度对比表
+    phase2_combo_title: str = "三年市场环境验证"
+    phase2_combo_rows: list = field(default_factory=list)      # [{label, sublabel, is_highlight, cells:[{text,positive}]}]
+    phase2_combo_conclusion: str = ""  # 数据结论文字
+
+    # Card 6 — 指标有效性分析（metrics_card.html）
+    phase2_metrics_title: str = "指标有效性分析"
+    phase2_benchmark_note: str = ""    # 补充说明，如 "沪深300同期 +14.7%"
+
 
 # ── 延迟导入，避免循环依赖 ───────────────────────────────────────────────────
 def _build_registry() -> dict[str, StrategyConfig]:
@@ -115,9 +156,23 @@ def _build_registry() -> dict[str, StrategyConfig]:
     from signals.rsi_signal        import RSISignal
     from signals.bollinger_signal  import BollingerSignal
     from signals.macd_zeroline_signal import MACDZeroLineSignal
+    from signals.macd_hist_filter_signal import MACDHistFilterSignal
     from signals.macd_divergence_signal import MACDDivergenceSignal
+    from signals.macd_kdj_signal import MACDKDJSignal
+    from signals.macd_rsi_signal import MACDRSISignal
+    from signals.macd_rsi_v2_signal import MACDRSIv2Signal
+    from signals.macd_rsi_v3_signal import MACDRSIv3Signal
+    from signals.fan_aosx_signal import FanAOSXSignal
+    from signals.fan_atr_signal import FanATRSignal
+    from signals.exit.asymmetric_target import AsymmetricTargetExit
     from signals.exit.signal_driven import SignalDrivenExit
     from signals.exit.fixed_hold import FixedHoldExit
+    from signals.exit.stop_loss import StopLossExit
+    from signals.exit.symmetric_target import SymmetricTargetExit
+    from signals.exit.kdj_macd_exit import KDJMACDDualExit, KDJMACSingleExit
+    from signals.exit.rsi_macd_exit import RSIMACDDynamicExit
+    from signals.exit.atr_exit import ATRExit
+    from signals.exit.rsi_reverse import RSIReverseExit
 
     return {
 
@@ -695,6 +750,695 @@ def _build_registry() -> dict[str, StrategyConfig]:
             ],
         ),
 
+        # ── ep15：MACD+KDJ 共振（双确认出场） ─────────────────────────────────────
+        "macd_kdj_dual": StrategyConfig(
+            key="macd_kdj_dual",
+            issue_num=15,
+            signal_class=MACDKDJSignal,
+            cap_min_b=MACDKDJSignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDKDJSignal.MARKET_CAP_MAX_B,
+            signal_type="MACD_KDJ",
+            strategy_name="MACD+KDJ 共振策略（双确认出场）",
+            strategy_conditions=(
+                "KDJ 低位金叉（K<30）+ MACD 绿转红，5 日窗口共振入场 · "
+                "KDJ 死叉 AND MACD 红转绿双确认出场 · "
+                "-8% 止损 · 30 日兜底 · 市值 50-500 亿"
+            ),
+            passed=False,
+            insight=(
+                "<strong>双指标共振，结果呢？</strong>"
+                "MACD 确认中期动能，KDJ 捕捉短线低位时机。"
+                "两个信号同时出现才入场——<span class=\"highlight\">严格过滤能带来正收益吗？</span>"
+            ),
+            cover_description=(
+                "散户最爱的双指标战法：KDJ 低位金叉 + MACD 绿转红同时出现才买。"
+                "3 年全量 A 股，严格测了一遍。"
+            ),
+            cover_hook_lines=[
+                {"text": "MACD+KDJ",     "accent": True,  "sm": False},
+                {"text": "共振才买",      "accent": False, "sm": False},
+                {"text": "3年数据说话",   "accent": False, "sm": True},
+            ],
+            post_title="MACD+KDJ共振买入3年实测",
+            insight_title="双指标共振，<em>结果呢？</em>",
+            summary=(
+                "KDJ 低位金叉 + MACD 绿转红，5 日窗口共振入场。"
+                "<strong>双重确认比单指标更可靠吗？3 年数据给答案。</strong>"
+            ),
+            exit_description="KDJ 死叉 AND MACD 红转绿双确认出场；-8% 止损；30 日兜底平仓",
+            findings=[],
+            nav_chart_subtitle="MACD+KDJ 共振 T+1买入 · 双确认出场 · -8%止损 · 30日兜底",
+            hashtags_extra=["#MACD", "#KDJ", "#技术指标", "#A股回测", "#共振战法"],
+            explainer_title="什么是 MACD+KDJ 共振？",
+            explainer_body=(
+                "KDJ 是短线指标，反应快但噪音多；MACD 是中长线指标，稳但滞后。"
+                "「共振」战法：只有两个指标同时发出买入信号，才真正入场——"
+                "用 MACD 的稳健过滤 KDJ 的假信号。听起来很合理，数据说啥？"
+            ),
+            explainer_chart_type="macd",
+            explainer_chart_label="示意图：KDJ 低位金叉 + MACD 绿转红同步出现",
+            upcoming_1_name="MACD+KDJ 单确认", upcoming_1_teaser="任一信号出场 vs 双确认，哪个更强？", upcoming_1_emoji="🔄",
+            upcoming_2_name="MACD+RSI 共振", upcoming_2_teaser="换个组合，结果会不一样吗？", upcoming_2_emoji="📊",
+            comparison_strategy_key="macd_kdj_single",
+            comparison_label="单确认出场",
+            exits=[
+                StopLossExit(stop_pct=0.08),
+                KDJMACDDualExit(),
+                FixedHoldExit(hold_days=30),
+            ],
+        ),
+
+        # ── ep16：MACD+RSI 共振 ────────────────────────────────────────────────────
+        "macd_rsi": StrategyConfig(
+            key="macd_rsi",
+            issue_num=16,
+            signal_class=MACDRSISignal,
+            cap_min_b=MACDRSISignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDRSISignal.MARKET_CAP_MAX_B,
+            signal_type="MACD_RSI",
+            strategy_name="MACD+RSI 共振策略",
+            strategy_conditions=(
+                "MACD 绿柱转红柱 + RSI(14)<35 低位，5 日窗口共振入场 · "
+                "标准参数 12/26/9 / RSI14 · -8% 止损 · 持有10日 · 市值50-500亿"
+            ),
+            passed=False,
+            insight=(
+                "<strong>经典双振荡组合，数据怎么说？</strong>"
+                "MACD 确认动能转向，RSI 确认超卖低位——"
+                "<span class=\"highlight\">两个指标同时共振，依然三年全负。</span>"
+            ),
+            cover_description=(
+                "MACD + RSI，散户最爱的双振荡组合。"
+                "两个指标同时发出信号才入场——3 年全量 A 股，结果是什么？"
+            ),
+            cover_hook_lines=[
+                {"text": "MACD+RSI",      "accent": True,  "sm": False},
+                {"text": "叠加竟然更强",    "accent": False, "sm": False},
+                {"text": "但够用吗？",      "accent": False, "sm": True},
+            ],
+            post_title="MACD+RSI叠加，竟然比单独用好这么多？",
+            insight_title="双振荡共振，<em>还是亏？</em>",
+            summary=(
+                "MACD 绿转红 + RSI 低位，5 日窗口共振入场。"
+                "<strong>经典双指标组合，三年实测依然全负。</strong>"
+            ),
+            exit_description="-8% 止损；10 日兜底平仓",
+            findings=[],
+            nav_chart_subtitle="MACD绿转红 + RSI(14)<35 T+1买入 · -8%止损 · 10日兜底",
+            hashtags_extra=["#MACD", "#RSI", "#技术指标", "#A股回测", "#共振战法"],
+            explainer_title="什么是 MACD+RSI 共振？",
+            explainer_body=(
+                "MACD 的「绿转红」信号确认动能从跌转涨；"
+                "RSI 低于 35 说明短期处于超卖区域。"
+                "两个信号同时出现——既有动能确认，又有超卖保护。"
+                "听起来比单指标更可靠，3 年 A 股全量数据怎么说？"
+            ),
+            explainer_chart_type="macd",
+            explainer_chart_label="示意图：MACD 绿转红 + RSI 低位同步出现",
+            upcoming_1_name="均线多头+KDJ", upcoming_1_teaser="趋势+超卖，散户最爱组合", upcoming_1_emoji="📉",
+            upcoming_2_name="RSI+KDJ 双超卖", upcoming_2_teaser="双超卖信号叠加，最强抄底？", upcoming_2_emoji="🔄",
+            multi_hold_days=[],
+            comparison_strategy_key="rsi",
+            comparison_label="ep11 普通RSI",
+            comparison_strategy_key_2="macd",
+            comparison_label_2="ep03 普通金叉",
+            exits=[
+                StopLossExit(stop_pct=0.08),
+                RSIMACDDynamicExit(),
+                FixedHoldExit(hold_days=10),
+            ],
+            # ── Phase 2 八卡配置 ───────────────────────────────────────────
+            card_version="v2",
+            phase2_entry_factors=[
+                {"icon": "📈", "name": "MACD",     "condition": "绿柱转红柱（死叉→金叉过渡）", "detail": "5日窗口内出现转折"},
+                {"icon": "📉", "name": "RSI(14)",  "condition": "< 35 超卖区低位",             "detail": "需与MACD在5日内共振"},
+            ],
+            phase2_joint_logic="MACD + RSI 5日窗口同时满足",
+            phase2_entry_timing="T+1 开盘买入（收盘扫描信号）",
+            phase2_universe_desc="沪深主板 · 市值50-500亿",
+            phase2_signal_exits=[
+                {"icon": "📉", "name": "RSI(14) > 60 超买出场", "detail": "动量过热，次日开盘出场"},
+                {"icon": "📊", "name": "MACD histogram ≤ 0", "detail": "动能转负，红柱消失触发出场"},
+            ],
+            phase2_stop_loss_pct="-8%",
+            phase2_max_hold_days=10,
+            phase2_priority_items=["信号出场", "止损 -8%", "10日兜底"],
+            phase2_exit_timing="次日开盘执行",
+            phase2_combo_title="三年市场环境 × 指标表现",
+            phase2_combo_conclusion="三段全负，双振荡共振并未改善单指标亏损的基本面。",
+            phase2_benchmark_note="同期沪深300：2022 -21.6%，2023 -11.4%，2024 +14.7%",
+        ),
+
+        # ── ep16 动态出场版：同入场条件，RSI>60 OR MACD转负 动态出场 ─────────────────
+        "macd_rsi_dynamic": StrategyConfig(
+            key="macd_rsi_dynamic",
+            issue_num=16,
+            signal_class=MACDRSISignal,
+            cap_min_b=MACDRSISignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDRSISignal.MARKET_CAP_MAX_B,
+            signal_type="MACD_RSI_DYN",
+            strategy_name="MACD+RSI 动态出场策略",
+            strategy_conditions=(
+                "MACD 绿柱转红柱 + RSI(14)<35 低位，5 日窗口共振入场 · "
+                "动态出场：RSI>60 OR MACD histogram<0 · -8% 止损 · 30日兜底 · 市值50-500亿"
+            ),
+            passed=False,
+            insight="",
+            cover_description="",
+            cover_hook_lines=[],
+            post_title="MACD+RSI动态出场对照实测",
+            insight_title="",
+            summary="",
+            exit_description="RSI>60 OR MACD转负出场；-8% 止损；30日兜底",
+            findings=[],
+            nav_chart_subtitle="MACD绿转红+RSI<35入场 · RSI>60/MACD转负出场 · -8%止损 · 30日兜底",
+            hashtags_extra=[],
+            explainer_title="",
+            explainer_body="",
+            explainer_chart_type="macd",
+            explainer_chart_label="",
+            upcoming_1_name="均线多头+KDJ", upcoming_1_teaser="", upcoming_1_emoji="📉",
+            upcoming_2_name="RSI+KDJ 双超卖", upcoming_2_teaser="", upcoming_2_emoji="🔄",
+            multi_hold_days=[],
+            comparison_strategy_key="macd",
+            comparison_label="ep03 普通金叉",
+            exits=[
+                StopLossExit(stop_pct=0.08),
+                RSIMACDDynamicExit(),
+                FixedHoldExit(hold_days=30),
+            ],
+        ),
+
+        # ── ep16 场景8对照：MACD 零轴上方金叉 + RSI 突破40 ──────────────────────────
+        "macd_rsi_v2": StrategyConfig(
+            key="macd_rsi_v2",
+            issue_num=16,
+            signal_class=MACDRSIv2Signal,
+            cap_min_b=MACDRSIv2Signal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDRSIv2Signal.MARKET_CAP_MAX_B,
+            signal_type="MACD_RSI_V2",
+            strategy_name="MACD+RSI 共振策略（场景8：零轴上方金叉+RSI突破40）",
+            strategy_conditions=(
+                "MACD 零轴上方金叉（DIF>0 且 DIF 穿越 DEA）+ RSI(14) 从<40 突破≥40，"
+                "5 日窗口共振入场 · 标准参数 12/26/9 / RSI14 · -8% 止损 · 持有10日 · 市值50-500亿"
+            ),
+            passed=False,
+            insight="",
+            cover_description="",
+            cover_hook_lines=[],
+            post_title="MACD+RSI场景8对照实测",
+            insight_title="",
+            summary="",
+            exit_description="-8% 止损；10 日兜底平仓",
+            findings=[],
+            nav_chart_subtitle="MACD零轴上方金叉+RSI突破40 T+1买入 · -8%止损 · 10日兜底",
+            hashtags_extra=["#MACD", "#RSI", "#技术指标"],
+            explainer_title="",
+            explainer_body="",
+            explainer_chart_type="macd",
+            explainer_chart_label="",
+            upcoming_1_name="均线多头+KDJ", upcoming_1_teaser="", upcoming_1_emoji="📉",
+            upcoming_2_name="RSI+KDJ 双超卖", upcoming_2_teaser="", upcoming_2_emoji="🔄",
+            multi_hold_days=[1, 5, 10, 20],
+            comparison_strategy_key="macd",
+            comparison_label="ep03 普通金叉",
+            exits=[
+                StopLossExit(stop_pct=0.08),
+                FixedHoldExit(hold_days=10),
+            ],
+        ),
+
+        # ── ep16 场景7对照：DIF 穿越零轴 + RSI<30 深度超卖 ──────────────────────────
+        "macd_rsi_v3": StrategyConfig(
+            key="macd_rsi_v3",
+            issue_num=16,
+            signal_class=MACDRSIv3Signal,
+            cap_min_b=MACDRSIv3Signal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDRSIv3Signal.MARKET_CAP_MAX_B,
+            signal_type="MACD_RSI_V3",
+            strategy_name="MACD+RSI 共振策略（场景7：DIF穿零轴+RSI<30）",
+            strategy_conditions=(
+                "DIF 从零轴下方穿越到上方 + RSI(14)<30 深度超卖，"
+                "5 日窗口共振入场 · 标准参数 12/26/9 / RSI14 · -8% 止损 · 持有10日 · 市值50-500亿"
+            ),
+            passed=False,
+            insight="",
+            cover_description="",
+            cover_hook_lines=[],
+            post_title="MACD+RSI场景7对照实测",
+            insight_title="",
+            summary="",
+            exit_description="-8% 止损；10 日兜底平仓",
+            findings=[],
+            nav_chart_subtitle="DIF穿零轴+RSI<30 T+1买入 · -8%止损 · 10日兜底",
+            hashtags_extra=["#MACD", "#RSI", "#技术指标"],
+            explainer_title="",
+            explainer_body="",
+            explainer_chart_type="macd",
+            explainer_chart_label="",
+            upcoming_1_name="均线多头+KDJ", upcoming_1_teaser="", upcoming_1_emoji="📉",
+            upcoming_2_name="RSI+KDJ 双超卖", upcoming_2_teaser="", upcoming_2_emoji="🔄",
+            multi_hold_days=[1, 5, 10, 20],
+            comparison_strategy_key="macd",
+            comparison_label="ep03 普通金叉",
+            exits=[
+                StopLossExit(stop_pct=0.08),
+                FixedHoldExit(hold_days=10),
+            ],
+        ),
+
+        # ── ep17：MACD 红柱厚度过滤金叉 ─────────────────────────────────────────
+        "macd_hist_filter": StrategyConfig(
+            key="macd_hist_filter",
+            issue_num=17,
+            signal_class=MACDHistFilterSignal,
+            cap_min_b=MACDHistFilterSignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDHistFilterSignal.MARKET_CAP_MAX_B,
+            signal_type="MACD_HIST",
+            strategy_name="MACD 红柱厚度过滤金叉",
+            strategy_conditions=(
+                "DIF上穿DEA + (DIF-DEA)/close >= 0.1%（红柱有可见厚度的金叉）· "
+                "标准参数12/26/9 · T+1开盘买入 · "
+                "-8%止损 / MACD死叉信号出场 / 20日兜底 · 非ST · 市值50-500亿"
+            ),
+            passed=False,
+            insight="",  # 待回测完成后补
+            cover_description=(
+                "高手都说看红绿柱才是真懂 MACD——红柱越厚多头动能越强。"
+                "我在 ep03 金叉基础上加了一个红柱厚度过滤，"
+                "只买红柱厚度大于 0.1% 收盘价的金叉，"
+                "再配 Phase 2 三层出场（止损 + 死叉 + 兜底），重新测了 3 年。"
+            ),
+            cover_hook_lines=[
+                {"text": "都说高手看",     "accent": False, "sm": True},
+                {"text": "MACD红绿柱",    "accent": True,  "sm": False},
+                {"text": "我测了 3 年",   "accent": False, "sm": True},
+            ],
+            post_title="MACD红绿柱有用吗我测了3年",
+            insight_title="红柱过滤后，<em>结果呢？</em>",
+            summary="",  # 待回测完成后补
+            exit_description="MACD 死叉触发出场；-8% 止损；20 日兜底平仓",
+            findings=[],
+            nav_chart_subtitle="MACD金叉 + 红柱≥0.1% T+1买入 · -8%止损 / 死叉出场 / 20日兜底",
+            hashtags_extra=["#MACD", "#红绿柱", "#A股回测", "#技术指标"],
+            explainer_title="什么是「红绿柱厚度过滤」？",
+            explainer_body=(
+                "MACD 红绿柱就是 hist = DIF - DEA："
+                "红柱（hist>0）= 多头动能，绿柱（hist<0）= 空头动能。"
+                "散户传说「红柱越厚动能越强」——"
+                "我在金叉当日加一个厚度阈值：只买红柱 ≥ 0.1% 收盘价的金叉，"
+                "把「微弱穿越」过滤掉。"
+            ),
+            explainer_chart_type="macd",
+            explainer_chart_label="示意图：DIF 上穿 DEA 后红柱（hist）厚度",
+            upcoming_1_name="MACD 出场策略", upcoming_1_teaser="死叉/ATR/固定持有，哪种最不糟", upcoming_1_emoji="🚪",
+            upcoming_2_name="均线多头+KDJ", upcoming_2_teaser="趋势+超卖经典组合", upcoming_2_emoji="📊",
+            multi_hold_days=[],
+            comparison_strategy_key="macd",
+            comparison_label="ep03 普通金叉",
+            comparison_strategy_key_2="macd_zeroline",
+            comparison_label_2="ep13 水上金叉",
+            exits=[
+                StopLossExit(stop_pct=0.08),
+                SignalDrivenExit(check="dif_cross_below_dea"),
+                FixedHoldExit(hold_days=20),
+            ],
+            # ── Phase 2 八卡配置 ───────────────────────────────────────────
+            card_version="v2",
+            phase2_entry_factors=[
+                {"icon": "📈", "name": "MACD 金叉",      "condition": "DIF 上穿 DEA",                   "detail": "标准参数 12/26/9"},
+                {"icon": "📏", "name": "红柱厚度过滤",   "condition": "(DIF-DEA)/close ≥ 0.1%",        "detail": "排除「微弱穿越」金叉"},
+            ],
+            phase2_joint_logic="MACD 金叉发生当日，红柱厚度 ≥ 0.1% 同时满足",
+            phase2_entry_timing="T+1 开盘买入（收盘扫描信号）",
+            phase2_universe_desc="沪深主板 · 市值 50-500 亿",
+            phase2_signal_exits=[
+                {"icon": "📉", "name": "MACD 死叉出场", "detail": "DIF 下穿 DEA 触发，次日开盘出场"},
+            ],
+            phase2_stop_loss_pct="-8%",
+            phase2_max_hold_days=20,
+            phase2_priority_items=["止损 -8%", "MACD 死叉信号出场", "20 日兜底"],
+            phase2_exit_timing="次日开盘执行",
+            phase2_combo_title="三年市场环境 × 红柱过滤表现",
+            phase2_combo_conclusion="",  # 待回测完成后补
+            phase2_benchmark_note="同期沪深300：2022 -21.6%，2023 -11.4%，2024 +14.7%",
+        ),
+
+        # ── ep15 对照：MACD+KDJ 共振（单确认出场） ────────────────────────────────
+        "macd_kdj_single": StrategyConfig(
+            key="macd_kdj_single",
+            issue_num=15,
+            signal_class=MACDKDJSignal,
+            cap_min_b=MACDKDJSignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDKDJSignal.MARKET_CAP_MAX_B,
+            signal_type="MACD_KDJ",
+            strategy_name="MACD+KDJ 共振策略（单确认出场）",
+            strategy_conditions=(
+                "KDJ 低位金叉（K<30）+ MACD 绿转红，5 日窗口共振入场 · "
+                "KDJ 死叉 OR MACD 红转绿任一触发出场 · "
+                "-8% 止损 · 30 日兜底 · 市值 50-500 亿"
+            ),
+            passed=False,
+            insight="",
+            cover_description="",
+            cover_hook_lines=[],
+            post_title="MACD+KDJ共振单确认出场对照",
+            insight_title="",
+            summary="",
+            exit_description="KDJ 死叉 OR MACD 红转绿任一触发出场；-8% 止损；30 日兜底平仓",
+            findings=[],
+            nav_chart_subtitle="MACD+KDJ 共振 T+1买入 · 单确认出场 · -8%止损 · 30日兜底",
+            hashtags_extra=[],
+            exits=[
+                StopLossExit(stop_pct=0.08),
+                KDJMACSingleExit(),
+                FixedHoldExit(hold_days=30),
+            ],
+        ),
+
+        # ── ep18：系统对比变体（6组：入场×持仓×止盈止损）─────────────────────────────
+        "fan_aosx_d1_sym": StrategyConfig(
+            key="fan_aosx_d1_sym",
+            issue_num=18,
+            signal_class=FanAOSXSignal,
+            cap_min_b=FanAOSXSignal.MARKET_CAP_MIN_B,
+            cap_max_b=FanAOSXSignal.MARKET_CAP_MAX_B,
+            signal_type="FAN_AOSX",
+            strategy_name="凹树缩量回踩（尾盘入·1日兜底·±3%）",
+            strategy_conditions="尾盘收盘买入 · ±3% 止盈止损 · 1 日兜底",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="±3%止盈止损次日开盘出；1日兜底",
+            findings=[],
+            nav_chart_subtitle="尾盘入 · 1日兜底 · ±3%",
+            hashtags_extra=[],
+            entry_basis="today_close",
+            exits=[SymmetricTargetExit(target_pct=0.03), FixedHoldExit(hold_days=1)],
+        ),
+
+        "fan_aosx_d1_asym": StrategyConfig(
+            key="fan_aosx_d1_asym",
+            issue_num=18,
+            signal_class=FanAOSXSignal,
+            cap_min_b=FanAOSXSignal.MARKET_CAP_MIN_B,
+            cap_max_b=FanAOSXSignal.MARKET_CAP_MAX_B,
+            signal_type="FAN_AOSX",
+            strategy_name="凹树缩量回踩（尾盘入·1日兜底·+5%/-3%）",
+            strategy_conditions="尾盘收盘买入 · 止盈+5% 止损-3% · 1 日兜底",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="+5%止盈/-3%止损次日开盘出；1日兜底",
+            findings=[],
+            nav_chart_subtitle="尾盘入 · 1日兜底 · +5%/-3%",
+            hashtags_extra=[],
+            entry_basis="today_close",
+            exits=[AsymmetricTargetExit(take_pct=0.05, stop_pct=0.03), FixedHoldExit(hold_days=1)],
+        ),
+
+        "fan_aosx_d2_sym": StrategyConfig(
+            key="fan_aosx_d2_sym",
+            issue_num=18,
+            signal_class=FanAOSXSignal,
+            cap_min_b=FanAOSXSignal.MARKET_CAP_MIN_B,
+            cap_max_b=FanAOSXSignal.MARKET_CAP_MAX_B,
+            signal_type="FAN_AOSX",
+            strategy_name="凹树缩量回踩（尾盘入·2日兜底·±3%）",
+            strategy_conditions="尾盘收盘买入 · ±3% 止盈止损 · 2 日兜底",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="±3%止盈止损次日开盘出；2日兜底",
+            findings=[],
+            nav_chart_subtitle="尾盘入 · 2日兜底 · ±3%",
+            hashtags_extra=[],
+            entry_basis="today_close",
+            exits=[SymmetricTargetExit(target_pct=0.03), FixedHoldExit(hold_days=2)],
+        ),
+
+        "fan_aosx_d2_asym": StrategyConfig(
+            key="fan_aosx_d2_asym",
+            issue_num=18,
+            signal_class=FanAOSXSignal,
+            cap_min_b=FanAOSXSignal.MARKET_CAP_MIN_B,
+            cap_max_b=FanAOSXSignal.MARKET_CAP_MAX_B,
+            signal_type="FAN_AOSX",
+            strategy_name="凹树缩量回踩（尾盘入·2日兜底·+5%/-3%）",
+            strategy_conditions="尾盘收盘买入 · 止盈+5% 止损-3% · 2 日兜底",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="+5%止盈/-3%止损次日开盘出；2日兜底",
+            findings=[],
+            nav_chart_subtitle="尾盘入 · 2日兜底 · +5%/-3%",
+            hashtags_extra=[],
+            entry_basis="today_close",
+            exits=[AsymmetricTargetExit(take_pct=0.05, stop_pct=0.03), FixedHoldExit(hold_days=2)],
+        ),
+
+        "fan_aosx_t1_sym": StrategyConfig(
+            key="fan_aosx_t1_sym",
+            issue_num=18,
+            signal_class=FanAOSXSignal,
+            cap_min_b=FanAOSXSignal.MARKET_CAP_MIN_B,
+            cap_max_b=FanAOSXSignal.MARKET_CAP_MAX_B,
+            signal_type="FAN_AOSX",
+            strategy_name="凹树缩量回踩（T+1开盘入·1日兜底·±3%）",
+            strategy_conditions="T+1开盘买入 · ±3% 止盈止损 · 1 日兜底",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="±3%止盈止损次日开盘出；1日兜底",
+            findings=[],
+            nav_chart_subtitle="T+1开盘入 · 1日兜底 · ±3%",
+            hashtags_extra=[],
+            exits=[SymmetricTargetExit(target_pct=0.03), FixedHoldExit(hold_days=1)],
+        ),
+
+        "fan_aosx_t1_asym": StrategyConfig(
+            key="fan_aosx_t1_asym",
+            issue_num=18,
+            signal_class=FanAOSXSignal,
+            cap_min_b=FanAOSXSignal.MARKET_CAP_MIN_B,
+            cap_max_b=FanAOSXSignal.MARKET_CAP_MAX_B,
+            signal_type="FAN_AOSX",
+            strategy_name="凹树缩量回踩（T+1开盘入·1日兜底·+5%/-3%）",
+            strategy_conditions="T+1开盘买入 · 止盈+5% 止损-3% · 1 日兜底",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="+5%止盈/-3%止损次日开盘出；1日兜底",
+            findings=[],
+            nav_chart_subtitle="T+1开盘入 · 1日兜底 · +5%/-3%",
+            hashtags_extra=[],
+            exits=[AsymmetricTargetExit(take_pct=0.05, stop_pct=0.03), FixedHoldExit(hold_days=1)],
+        ),
+
+        # ── ep18：粉丝投稿「凹树缩量回踩」 ────────────────────────────────────────
+        "fan_aosx": StrategyConfig(
+            key="fan_aosx",
+            issue_num=18,
+            signal_class=FanAOSXSignal,
+            cap_min_b=FanAOSXSignal.MARKET_CAP_MIN_B,
+            cap_max_b=FanAOSXSignal.MARKET_CAP_MAX_B,
+            signal_type="FAN_AOSX",
+            strategy_name="凹树缩量回踩策略（粉丝投稿）",
+            strategy_conditions=(
+                "MA5/MA10>1.013 · MA10/MA20>1.010 · 完整多头排列 MA5>MA10>MA20>MA60 · "
+                "60日线拐头向上 · MA10趋势持续 · 标准阴线 · 严格缩量 · "
+                "精准回踩10日线 · 20日内有涨停基因 · 大盘日跌幅>-0.6% · "
+                "收盘价/MA60<1.25 · 沪深主板 · 仅首次信号 · ±3%止盈止损"
+            ),
+            passed=False,
+            insight="粉丝投稿策略，条件严格，需要三年全量主板数据验证。",
+            cover_description="粉丝投稿的凹树缩量回踩策略，条件极为严格，测测真实表现。",
+            post_title="",
+            exit_description="触及 +3% 止盈或 -3% 止损时次日开盘出场；30 日兜底",
+            findings=[],
+            nav_chart_subtitle="凹树缩量回踩 T+1买入 · ±3%止盈止损 · 30日兜底",
+            hashtags_extra=["#量化策略", "#选股条件"],
+            exits=[
+                SymmetricTargetExit(target_pct=0.03),
+                FixedHoldExit(hold_days=30),
+            ],
+        ),
+
+        # ── ep18 第二条粉丝策略：ATR 通道下影阴线洗盘买点 ─────────────
+        # 粉丝原版：当日尾盘买入 + 次日开盘卖出
+        # 我们额外用 forward_return_cards 探索 1-10 日最优持有
+        "fan_atr": StrategyConfig(
+            key="fan_atr",
+            issue_num=18,
+            signal_class=FanATRSignal,
+            cap_min_b=FanATRSignal.MARKET_CAP_MIN_B,
+            cap_max_b=FanATRSignal.MARKET_CAP_MAX_B,
+            signal_type="FAN_ATR",
+            strategy_name="ATR 通道下影阴线洗盘买点（粉丝投稿）",
+            strategy_conditions=(
+                "ATR2 通道（中轴±2日ATR） · SuperTrend 风格跟踪线 · "
+                "通道周期内首次突破 → 回落跌破上行下轨 · "
+                "跌破事件刚发生（CROSS BARSLAST）· 收盘创3日新低 · "
+                "阴线且收盘≠最低 · 收盘相对位置∈[3%,30%] · "
+                "MA18 向上 + 站稳 MA18×1.004 · 沪深主板"
+            ),
+            passed=False,
+            insight="粉丝投稿第二条策略（与凹树缩量回踩同期）；尾盘买入次日卖出，需要数据验证。",
+            cover_description="粉丝投稿的ATR通道下影阴线洗盘买点策略，尾盘买入次日卖出。",
+            post_title="",
+            exit_description="次日开盘卖出（粉丝默认）",
+            findings=[],
+            nav_chart_subtitle="ATR通道下影阴线 · 当日尾盘买入 · 次日开盘卖出",
+            hashtags_extra=["#量化策略", "#选股条件", "#粉丝投稿"],
+            entry_basis="today_close",
+            exits=[FixedHoldExit(hold_days=1)],
+            fwd_hold_days=10,
+        ),
+
+        # ── ep19：MACD 出场策略大比拼（统一入场=ep03 普通金叉，6 变体出场对照）─────────
+        # 设计：同样的 ep03 入场（DIF 上穿 DEA），唯一变量是出场策略
+        # narrative 钩子：CSDN「ATR 让回报增加 197 倍」+ ep13 sunny「MACD 滞后性」
+        "macd_exit_v1_fixed5": StrategyConfig(
+            key="macd_exit_v1_fixed5",
+            issue_num=19,
+            signal_class=MACDSignal,
+            cap_min_b=MACDSignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDSignal.MARKET_CAP_MAX_B,
+            signal_type="MACD",
+            strategy_name="MACD 出场 v1：固定持有 5 日（ep03 基准）",
+            strategy_conditions="DIF 上穿 DEA · T+1 开盘 · 固定持有 5 日卖出",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="固定持有 5 日开盘卖出（无任何止损/信号触发）",
+            findings=[],
+            nav_chart_subtitle="MACD 金叉 T+1 买入 · 固定持有 5 日",
+            hashtags_extra=["#MACD", "#出场策略", "#A股回测"],
+            exits=[FixedHoldExit(hold_days=5)],
+        ),
+
+        "macd_exit_v2_macd_cross": StrategyConfig(
+            key="macd_exit_v2_macd_cross",
+            issue_num=19,
+            signal_class=MACDSignal,
+            cap_min_b=MACDSignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDSignal.MARKET_CAP_MAX_B,
+            signal_type="MACD",
+            strategy_name="MACD 出场 v2：死叉信号出场",
+            strategy_conditions="DIF 上穿 DEA · T+1 开盘 · MACD 死叉触发出场 / 30 日兜底",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="DIF 下穿 DEA（死叉）触发次日开盘出场；30 日兜底",
+            findings=[],
+            nav_chart_subtitle="MACD 金叉买入 · 死叉信号出场 / 30 日兜底",
+            hashtags_extra=["#MACD", "#出场策略", "#死叉就跑"],
+            exits=[
+                SignalDrivenExit(check="dif_cross_below_dea"),
+                FixedHoldExit(hold_days=30),
+            ],
+        ),
+
+        "macd_exit_v3_rsi_reverse": StrategyConfig(
+            key="macd_exit_v3_rsi_reverse",
+            issue_num=19,
+            signal_class=MACDSignal,
+            cap_min_b=MACDSignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDSignal.MARKET_CAP_MAX_B,
+            signal_type="MACD",
+            strategy_name="MACD 出场 v3：RSI 反转出场（RSI>70）",
+            strategy_conditions="DIF 上穿 DEA · T+1 开盘 · RSI(14)>70 触发出场 / 30 日兜底",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="RSI(14) > 70 触发次日开盘出场；30 日兜底",
+            findings=[],
+            nav_chart_subtitle="MACD 金叉买入 · RSI>70 反转出场 / 30 日兜底",
+            hashtags_extra=["#MACD", "#RSI", "#出场策略", "#超买就跑"],
+            exits=[
+                RSIReverseExit(rsi_high=70.0),
+                FixedHoldExit(hold_days=30),
+            ],
+        ),
+
+        "macd_exit_v4_target_sym": StrategyConfig(
+            key="macd_exit_v4_target_sym",
+            issue_num=19,
+            signal_class=MACDSignal,
+            cap_min_b=MACDSignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDSignal.MARKET_CAP_MAX_B,
+            signal_type="MACD",
+            strategy_name="MACD 出场 v4：±3% 对称止盈止损",
+            strategy_conditions="DIF 上穿 DEA · T+1 开盘 · ±3% 止盈/止损 / 5 日兜底",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="收盘价较买入价涨/跌超 ±3% 时次日开盘出场；5 日兜底",
+            findings=[],
+            nav_chart_subtitle="MACD 金叉买入 · ±3% 止盈止损 / 5 日兜底",
+            hashtags_extra=["#MACD", "#出场策略", "#止盈止损"],
+            exits=[
+                SymmetricTargetExit(target_pct=0.03),
+                FixedHoldExit(hold_days=5),
+            ],
+        ),
+
+        "macd_exit_v5_atr": StrategyConfig(
+            key="macd_exit_v5_atr",
+            issue_num=19,
+            signal_class=MACDSignal,
+            cap_min_b=MACDSignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDSignal.MARKET_CAP_MAX_B,
+            signal_type="MACD",
+            strategy_name="MACD 出场 v5：ATR×2 跟踪止损（CTA 风格）",
+            strategy_conditions="DIF 上穿 DEA · T+1 开盘 · ATR(14)×2 跟踪止损 / 30 日兜底",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="收盘价 < 持有期最高价 - 2×ATR(14) 触发出场；30 日兜底",
+            findings=[],
+            nav_chart_subtitle="MACD 金叉买入 · ATR×2 跟踪止损 / 30 日兜底",
+            hashtags_extra=["#MACD", "#ATR", "#出场策略", "#197倍真假"],
+            exits=[
+                ATRExit(atr_mult=2.0, atr_period=14),
+                FixedHoldExit(hold_days=30),
+            ],
+        ),
+
+        "macd_exit_v6_stoploss": StrategyConfig(
+            key="macd_exit_v6_stoploss",
+            issue_num=19,
+            signal_class=MACDSignal,
+            cap_min_b=MACDSignal.MARKET_CAP_MIN_B,
+            cap_max_b=MACDSignal.MARKET_CAP_MAX_B,
+            signal_type="MACD",
+            strategy_name="MACD 出场 v6：-8% 固定止损",
+            strategy_conditions="DIF 上穿 DEA · T+1 开盘 · -8% 固定止损 / 30 日兜底",
+            passed=False,
+            insight="",
+            cover_description="",
+            post_title="",
+            exit_description="收盘价较买入价跌幅超 -8% 触发次日开盘出场；30 日兜底",
+            findings=[],
+            nav_chart_subtitle="MACD 金叉买入 · -8% 固定止损 / 30 日兜底",
+            hashtags_extra=["#MACD", "#出场策略", "#止损"],
+            exits=[
+                StopLossExit(stop_pct=0.08),
+                FixedHoldExit(hold_days=30),
+            ],
+        ),
+
     }
 
 
@@ -714,16 +1458,20 @@ def _validate_registry(reg: dict[str, StrategyConfig]) -> None:
         if title_len > 22:
             raise ValueError(f"策略 '{key}': post_title 超过22字（{title_len}字）")
 
-    # 2. issue_num 在注册表内唯一
+    # 2. issue_num 在注册表内唯一（同期多变体允许共用同一 issue_num，降级为 warning）
     issue_nums = [cfg.issue_num for cfg in reg.values()]
     if len(issue_nums) != len(set(issue_nums)):
         dupes = [n for n in set(issue_nums) if issue_nums.count(n) > 1]
-        raise ValueError(f"issue_num 重复：{dupes}")
+        warnings.warn(f"issue_num 重复（同期多变体）：{dupes}")
 
     # 3. exits 字段校验
     from signals.exit.base import ExitSignal
     from signals.exit.fixed_hold import FixedHoldExit
     from signals.exit.signal_driven import SignalDrivenExit
+    from signals.exit.stop_loss import StopLossExit
+    from signals.exit.kdj_macd_exit import KDJMACDDualExit, KDJMACSingleExit
+
+    _signal_exit_types = (SignalDrivenExit, KDJMACDDualExit, KDJMACSingleExit)
 
     for key, cfg in reg.items():
         if not cfg.exits:
@@ -733,11 +1481,11 @@ def _validate_registry(reg: dict[str, StrategyConfig]) -> None:
                 raise ValueError(
                     f"策略 '{key}': exits 含非 ExitSignal 实例 {type(e).__name__}"
                 )
-        has_signal_exit = any(isinstance(e, SignalDrivenExit) for e in cfg.exits)
-        has_fixed_hold  = any(isinstance(e, FixedHoldExit)    for e in cfg.exits)
+        has_signal_exit = any(isinstance(e, _signal_exit_types) for e in cfg.exits)
+        has_fixed_hold  = any(isinstance(e, FixedHoldExit)      for e in cfg.exits)
         if has_signal_exit and not has_fixed_hold:
             warnings.warn(
-                f"策略 '{key}': 仅 SignalDrivenExit 无 FixedHoldExit 兜底，"
+                f"策略 '{key}': 仅信号驱动出场无 FixedHoldExit 兜底，"
                 f"信号永不触发会导致永久持仓。建议添加 FixedHoldExit。"
             )
 
